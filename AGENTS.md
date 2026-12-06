@@ -58,4 +58,6 @@ may not know why power is asked.
   live in their own repository and pull this one in as a package.
 - 2026-12-06: two kinds of controller under one thermostat: a power controller (%) and a
   setpoint controller (°C) for heaters that regulate themselves.
+- 2026-12-06: in Home Assistant the contract is a set of entities with a role (helpers for the
+  requests, sensors for the reports), not scripts; shared blueprints take them as inputs.
 - 2026-12-06: licence MIT, the same as the driver and the playbook.

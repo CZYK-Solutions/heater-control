@@ -1,0 +1,103 @@
+# Alternating (PWM) between two levels, as an ESPHome package.
+#
+# A shared building block between a power controller and a driver. The
+# controller calls heater_alternate(percentage) instead of heater_set_power.
+# Asked for 34 % on a heater with levels 0, 10, 20 ... 100, it runs 40 % for
+# part of each period and 30 % for the rest, higher level first, so the average
+# matches the request. It hands each level to the driver with
+# heater_set_power(level), which the driver turns into exactly that level.
+#
+# Needs from the driver: the script heater_set_power(percentage: int) and the
+# global heater_levels (std::vector<float>, the levels in %, 0 first). See
+# docs/contract.md and README.md in this folder.
+
+substitutions:
+  # One period: the high level and then the low level.
+  alternating_period_seconds: "600"
+  # A part shorter than this is not run: the heater stays on one level instead.
+  # Spares relays and burners.
+  alternating_min_seconds: "60"
+  # false: never alternate with level 0 (off). Asked for less than the lowest
+  # level, the heater runs the lowest level. Keep false for a heater that
+  # should not start and stop often, such as a diesel heater. true: on/off
+  # PWM below the lowest level, fine for an electric heater on a relay.
+  alternating_allow_off: "false"
+
+globals:
+  # The request in %. NAN: alternating is stopped.
+  - id: heater_alternating_request
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  # The level last handed to the driver, -1 when none.
+  - id: heater_alternating_level
+    type: float
+    restore_value: no
+    initial_value: '-1'
+
+script:
+  # Start or change the request. Safe to call every tick.
+  - id: heater_alternate
+    parameters:
+      percentage: float
+    then:
+      - lambda: |-
+          id(heater_alternating_request) = clamp(percentage, 0.0f, 100.0f);
+          id(heater_alternating_tick).execute();
+
+  # Stop alternating. Call it before heater_turn_off or before a controller
+  # calls heater_set_power itself.
+  - id: heater_alternating_stop
+    then:
+      - lambda: |-
+          id(heater_alternating_request) = NAN;
+          id(heater_alternating_level) = -1;
+
+  # Pick the level for this moment in the period and hand it to the driver
+  # when it changes.
+  - id: heater_alternating_tick
+    then:
+      - lambda: |-
+          float request = id(heater_alternating_request);
+          if (isnan(request)) return;
+
+          const bool allow_off = ${alternating_allow_off};
+          const float period = ${alternating_period_seconds};
+          const float min_part = ${alternating_min_seconds};
+
+          // The levels the driver has, without off unless allowed.
+          float low = NAN, high = NAN;
+          for (float level : id(heater_levels)) {
+            if (level <= 0.0f && !allow_off) continue;
+            if (level <= request && (isnan(low) || level > low)) low = level;
+            if (level >= request && (isnan(high) || level < high)) high = level;
+          }
+          if (isnan(low) && isnan(high)) return;  // no levels: nothing to do
+
+          float level;
+          if (isnan(low)) {
+            level = high;  // below the lowest level: run the lowest
+          } else if (isnan(high) || high == low) {
+            level = low;   // exactly on a level, or above the highest
+          } else {
+            float high_part = (request - low) / (high - low) * period;
+            if (high_part < min_part) {
+              level = low;
+            } else if (period - high_part < min_part) {
+              level = high;
+            } else {
+              float second = fmodf(millis() / 1000.0f, period);
+              level = second < high_part ? high : low;
+            }
+          }
+
+          if (level == id(heater_alternating_level)) return;
+          ESP_LOGI("Alternating", "Request %.0f%%: level %.0f%% (between %.0f%% and %.0f%%)",
+                   request, level, low, high);
+          id(heater_alternating_level) = level;
+          id(heater_set_power).execute((int) roundf(level));
+
+interval:
+  - interval: 10s
+    then:
+      - script.execute: heater_alternating_tick

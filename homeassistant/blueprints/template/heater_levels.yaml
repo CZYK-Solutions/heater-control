@@ -1,0 +1,98 @@
+blueprint:
+  name: Heater levels - switches with a power each
+  description: >-
+    Builds the levels of a heater made of heaters on switches, for the heater contract: every
+    combination of the heaters, from low to high power. Combinations with the same power count
+    as one level; the one with the fewest heaters stays. Optionally leaves out combinations
+    above a total power.
+
+
+    The sensor is the maximum power of the contract (`sensor.{heater}_max_power`), with the
+    attributes `levels` (in %) and `stages` (`[watt, switch 1 on, switch 2 on, ...]`), which the
+    driver blueprint "Heater driver - switches as levels" reads.
+
+
+    Contract: https://github.com/CZYK-Solutions/heater-control/blob/main/docs/contract.md
+  domain: template
+  source_url: https://github.com/CZYK-Solutions/heater-control/blob/main/homeassistant/blueprints/template/heater_levels.yaml
+  author: CZYK. Solutions
+  input:
+    powers:
+      name: Power per heater
+      description: >-
+        One entity per heater, in the same order as the switches in the driver: a sensor that
+        measures it, or an input_number with its rated power, in W. Zero or unknown uses the
+        default power below.
+      selector:
+        entity:
+          domain: [sensor, input_number]
+          multiple: true
+    default_power_w:
+      name: Default power
+      description: Power of a heater whose entity has no number yet.
+      default: 1000
+      selector:
+        number:
+          min: 1
+          max: 10000
+          unit_of_measurement: W
+          mode: box
+    max_total_power_w:
+      name: Maximum total power
+      description: Leave out combinations above this power, for example a circuit of 2500 W. 0 is no limit.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100000
+          unit_of_measurement: W
+          mode: box
+
+variables:
+  power_ids: !input powers
+  default_w: !input default_power_w
+  max_w: !input max_total_power_w
+
+sensor:
+  unit_of_measurement: W
+  device_class: power
+  state: >
+    {% set ns = namespace(p=[], c=[], last=-1, out=[]) %}
+    {% for e in power_ids %}{% set w = states(e) | float(0) %}{% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}{% endfor %}
+    {% set n = ns.p | length %}
+    {% for i in range(1, 2 ** n) %}
+      {% set c = namespace(on=[], w=0, k=0) %}
+      {% for k in range(n) %}{% set b = (i // (2 ** k)) % 2 == 1 %}{% set c.on = c.on + [b] %}{% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}{% endfor %}
+      {% if max_w | float(0) <= 0 or c.w <= max_w | float(0) %}{% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on}] %}{% endif %}
+    {% endfor %}
+    {{ (ns.c | map(attribute='w') | max) if ns.c else 0 }}
+  attributes:
+    stages: >
+      {% set ns = namespace(p=[], c=[], last=-1, out=[]) %}
+      {% for e in power_ids %}{% set w = states(e) | float(0) %}{% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}{% endfor %}
+      {% set n = ns.p | length %}
+      {% for i in range(1, 2 ** n) %}
+        {% set c = namespace(on=[], w=0, k=0) %}
+        {% for k in range(n) %}{% set b = (i // (2 ** k)) % 2 == 1 %}{% set c.on = c.on + [b] %}{% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}{% endfor %}
+        {% if max_w | float(0) <= 0 or c.w <= max_w | float(0) %}{% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on}] %}{% endif %}
+      {% endfor %}
+      {% set ns.out = [[0] + [false] * n] %}
+      {% for c in ns.c | sort(attribute='w,k') %}
+        {% if c.w != ns.last %}{% set ns.out = ns.out + [[c.w] + c.on] %}{% set ns.last = c.w %}{% endif %}
+      {% endfor %}
+      {{ ns.out }}
+    levels: >
+      {% set ns = namespace(p=[], c=[], last=-1, out=[]) %}
+      {% for e in power_ids %}{% set w = states(e) | float(0) %}{% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}{% endfor %}
+      {% set n = ns.p | length %}
+      {% for i in range(1, 2 ** n) %}
+        {% set c = namespace(on=[], w=0, k=0) %}
+        {% for k in range(n) %}{% set b = (i // (2 ** k)) % 2 == 1 %}{% set c.on = c.on + [b] %}{% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}{% endfor %}
+        {% if max_w | float(0) <= 0 or c.w <= max_w | float(0) %}{% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on}] %}{% endif %}
+      {% endfor %}
+      {% set m = (ns.c | map(attribute='w') | max) if ns.c else 0 %}
+      {% set ns.out = [0] %}
+      {% for c in ns.c | sort(attribute='w,k') %}
+        {% if c.w != ns.last %}{% set ns.out = ns.out + [(c.w / m * 100) | round(2)] %}{% set ns.last = c.w %}{% endif %}
+      {% endfor %}
+      {{ ns.out }}

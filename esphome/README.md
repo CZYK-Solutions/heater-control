@@ -81,7 +81,10 @@ for the rest, higher level first, so the average is 34 %. It calls the driver's
 `heater_set_power` with exactly one level at a time, and only on a change.
 
 It needs the driver's levels in the global `heater_levels` (see the
-[contract](../docs/contract.md)).
+[contract](../docs/contract.md)). A stepless driver states `{0, 100}`; then the request is passed on as it is.
+
+0 % does not mean off: with `alternating_allow_off: "false"` the heater runs its lowest level.
+To switch off, call `heater_alternating_stop` and then `heater_turn_off`.
 
 | Id | What |
 | --- | --- |

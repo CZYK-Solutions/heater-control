@@ -14,6 +14,7 @@ driver brings the heater, your own config brings the board and wifi.
 | `run_heat_control` | the control loop, called when the thermostat starts heating and when the target changes |
 | `heater_setpoint_control` | the setpoint controller: passes the target to the heater, which regulates itself |
 | `heater_fallback_temperature` | port for the heater's own room sensor, used when the main sensor drops out |
+| `heater_thermostat_turns_off` | global, `true` by default: idle or off switches the heater off. Set it to `false` while on Manual, so the heater is left alone |
 
 ## What a driver brings
 

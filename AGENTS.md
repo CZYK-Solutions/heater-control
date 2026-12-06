@@ -21,7 +21,8 @@ may not know why power is asked.
 - ESPHome: `id:` first, `name:` second, then `platform:` and the rest. Power in `W`, energy
   in `kWh`.
 - Generic parts carry no brand or fuel in their names: `heater_*`, never `vevor_*` or
-  `diesel_*`. Brand and fuel belong in `drivers/`.
+  `diesel_*`. Brand and fuel belong in the repository of that driver or implementation, never
+  here.
 - A change to the contract comes first, in `docs/contract.md`, before the code that needs it.
 - Entity names and ids that existing installs use do not change without a migration note.
 
@@ -53,4 +54,8 @@ may not know why power is asked.
 - 2026-12-06: the controller asks for power as a percentage; the driver decides how to
   deliver it (nearest level, alternating, stepless).
 - 2026-12-06: two runtimes, ESPHome and Home Assistant, share the contract and not the code.
+- 2026-12-06: this repository is generic only. A driver and an implementation per heater
+  live in their own repository and pull this one in as a package.
+- 2026-12-06: two kinds of controller under one thermostat: a power controller (%) and a
+  setpoint controller (°C) for heaters that regulate themselves.
 - 2026-12-06: licence MIT, the same as the driver and the playbook.

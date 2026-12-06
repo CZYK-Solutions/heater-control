@@ -1,0 +1,138 @@
+# Thermostat for one heater, as an ESPHome package.
+#
+# Knows nothing about a specific heater. It talks to a driver through the
+# contract in docs/contract.md: the driver brings the scripts heater_turn_off,
+# heater_set_power and heater_set_temperature, and can fill the port below
+# with `!extend`. See README.md in this folder.
+#
+# On its own this package is the setpoint controller: while the thermostat
+# heats, it passes the target temperature to the heater and lets the heater
+# regulate itself (a modulating boiler, a heat pump, a heater with its own
+# thermostat). A power controller is a second package that extends
+# run_heat_control and calls heater_set_power instead.
+
+substitutions:
+  # Id of the room temperature sensor the thermostat regulates on.
+  sensor: heater_fallback_temperature
+  heat_overrun: "1.5"
+  heat_deadband: "0.5"
+
+climate:
+  - platform: thermostat
+    id: heater_thermostat
+    name: "Heater Thermostat"
+    sensor: climate_temperature_input
+
+    min_heating_off_time: 60s
+    min_heating_run_time: 60s
+    min_idle_time: 60s
+    heat_deadband: ${heat_deadband}
+    heat_overrun: ${heat_overrun}
+
+    visual:
+      min_temperature: 0
+      max_temperature: 36
+      temperature_step:
+        target_temperature: 0.5
+        current_temperature: 0.1
+
+    heat_action:
+      - lambda: |-
+          ESP_LOGI("Climate", "Thermostat is heating to target temperature %.1f°C", id(heater_thermostat).target_temperature);
+      - script.execute:
+          id: run_heat_control
+    target_temperature_change_action:
+      - lambda: |-
+          ESP_LOGI("Climate", "Target temperature changed to %.1f°C", id(heater_thermostat).target_temperature);
+      - script.execute:
+          id: run_heat_control
+    idle_action:
+      - lambda: |-
+          ESP_LOGI("Climate", "Thermostat is idle.");
+      - script.execute: heater_turn_off
+    off_mode:
+      - lambda: |-
+          ESP_LOGI("Climate", "Thermostat is turned OFF.");
+      - script.execute: heater_turn_off
+    on_boot_restore_from: memory
+
+# Port: what the driver reports back. It has a safe default (NAN, which
+# switches the fallback off). A driver or setup fills it with
+# `- id: !extend heater_fallback_temperature` and a `lambda:`.
+sensor:
+  # Optional. Room temperature as the heater measures it, used when the main
+  # sensor is unavailable.
+  - platform: template
+    id: heater_fallback_temperature
+    internal: true
+    update_interval: 10s
+
+  - platform: template
+    id: climate_temperature_input
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+    internal: true
+    lambda: |-
+      float main_temp = id(${sensor}).state;
+      if (!isnan(main_temp)) {
+        return main_temp;
+      }
+
+      float fallback_temp = id(heater_fallback_temperature).state;
+      if (!isnan(fallback_temp)) {
+        ESP_LOGD("Climate", "Main temperature sensor '%s' is unavailable, using the heater's own sensor with value %.1f°C", "${sensor}", fallback_temp);
+        return fallback_temp;
+      }
+
+      return NAN;
+    update_interval: 10s
+
+  - platform: template
+    id: climate_error
+    name: "Heater Thermostat Err"
+    entity_category: diagnostic
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      float current_temp = id(heater_thermostat).current_temperature;
+      if (isnan(current_temp)) {
+        return NAN;
+      }
+      return roundf((id(heater_thermostat).target_temperature - current_temp) * 10) / 10.0f;
+    update_interval: 10s
+
+globals:
+  # The setpoint controller runs while this is true. A package that drives the
+  # heater through run_heat_control itself (a power controller) sets it
+  # to false with !extend and calls heater_setpoint_control when it wants it.
+  - id: heater_setpoint_control_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+script:
+  # Setpoint controller: pass the target temperature on, the heater regulates.
+  # Safe to call every tick: heater_set_temperature only sends on a change.
+  - id: heater_setpoint_control
+    then:
+      - lambda: |-
+          id(heater_set_temperature).execute(id(heater_thermostat).target_temperature);
+
+  - id: run_heat_control
+    then:
+      - lambda: |-
+          if (!id(heater_setpoint_control_enabled)) {
+            return;
+          }
+
+          if (id(heater_thermostat).mode != climate::CLIMATE_MODE_HEAT) {
+            return;
+          }
+
+          if (id(heater_thermostat).action != climate::CLIMATE_ACTION_HEATING) {
+            return;
+          }
+
+          id(heater_setpoint_control).execute();

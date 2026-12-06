@@ -36,7 +36,10 @@ give up to seven levels above off.
 
 Give it one power entity per heater (a sensor that measures it, or an input_number with its
 rated power) and it builds the levels by itself. Combinations with the same power count as one
-level, and a maximum total power leaves out what a circuit cannot take. The sensor it makes
+level, and a maximum total power leaves out what a circuit cannot take. A heater whose power
+entity is unavailable is left out, for example one that is not plugged in. "Heater first" puts
+one heater alone at level 1, also when it is not the smallest, optionally only while something
+is on: the quiet heater first while you sleep. The sensor it makes
 is the maximum power of the contract, with the attributes `levels` (%) and `stages`
 (`[watt, switch 1 on, switch 2 on, ...]`).
 
@@ -55,8 +58,8 @@ template:
     unique_id: living_room_heater_max_power
 ```
 
-Want your own order, for example the quiet heater first at night? Make a template sensor with
-the same two attributes and point the driver to it.
+Want a completely different order? Make a template sensor with the same two attributes and
+point the driver to it.
 
 ### Driver: switches as levels
 

@@ -3,8 +3,10 @@ blueprint:
   description: >-
     Builds the levels of a heater made of heaters on switches, for the heater contract: every
     combination of the heaters, from low to high power. Combinations with the same power count
-    as one level; the one with the fewest heaters stays. Optionally leaves out combinations
-    above a total power.
+    as one level; the one with the fewest heaters stays. A heater whose power entity is
+    unavailable is left out, for example a heater that is not plugged in. Optionally leaves
+    out combinations above a total power, and optionally puts one heater alone first, for
+    example the quiet one at night.
 
 
     The sensor is the maximum power of the contract (`sensor.{heater}_max_power`), with the
@@ -22,7 +24,7 @@ blueprint:
       description: >-
         One entity per heater, in the same order as the switches in the driver: a sensor that
         measures it, or an input_number with its rated power, in W. Zero or unknown uses the
-        default power below.
+        default power below; unavailable leaves the heater out.
       selector:
         entity:
           domain: [sensor, input_number]
@@ -47,52 +49,126 @@ blueprint:
           max: 100000
           unit_of_measurement: W
           mode: box
+    first_heater:
+      name: Heater first
+      description: >-
+        Number of a heater (1 is the first in the list) that is always level 1 on its own, also
+        when it is not the smallest; the other levels follow from low to high. 0: smallest first.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10
+          mode: box
+    first_heater_when:
+      name: Heater first only when
+      description: >-
+        Optional: the rule above only applies while this is on, for example "asleep". Empty:
+        always.
+      default: ""
+      selector:
+        entity:
+          domain: [input_boolean, binary_sensor, switch]
 
 variables:
   power_ids: !input powers
   default_w: !input default_power_w
   max_w: !input max_total_power_w
+  first_heater: !input first_heater
+  first_when: !input first_heater_when
 
 sensor:
   unit_of_measurement: W
   device_class: power
   state: >
-    {% set ns = namespace(p=[], c=[], last=-1, out=[]) %}
-    {% for e in power_ids %}{% set w = states(e) | float(0) %}{% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}{% endfor %}
-    {% set n = ns.p | length %}
-    {% for i in range(1, 2 ** n) %}
-      {% set c = namespace(on=[], w=0, k=0) %}
-      {% for k in range(n) %}{% set b = (i // (2 ** k)) % 2 == 1 %}{% set c.on = c.on + [b] %}{% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}{% endfor %}
-      {% if max_w | float(0) <= 0 or c.w <= max_w | float(0) %}{% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on}] %}{% endif %}
+    {% set ns = namespace(p=[], use=[], c=[], seen=[], out=[]) %}
+    {% for e in power_ids %}
+      {% set s = states(e) %}
+      {% set w = s | float(0) %}
+      {% set ns.use = ns.use + [s != 'unavailable'] %}
+      {% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}
     {% endfor %}
-    {{ (ns.c | map(attribute='w') | max) if ns.c else 0 }}
+    {% set n = ns.p | length %}
+    {% set f = first_heater | int(0) %}
+    {% set f_on = 1 <= f <= n and ns.use[f - 1] and (first_when in [none, ''] or is_state(first_when, 'on')) %}
+    {% for i in range(1, 2 ** n) %}
+      {% set c = namespace(on=[], w=0, k=0, ok=true) %}
+      {% for k in range(n) %}
+        {% set b = (i // (2 ** k)) % 2 == 1 %}
+        {% if b and not ns.use[k] %}{% set c.ok = false %}{% endif %}
+        {% set c.on = c.on + [b] %}
+        {% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}
+      {% endfor %}
+      {% set alone = f_on and c.k == 1 and c.on[f - 1] %}
+      {% if c.ok and (max_w | float(0) <= 0 or c.w <= max_w | float(0)) %}
+        {% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on, 'r': 0 if alone else 1}] %}
+      {% endif %}
+    {% endfor %}
+    {% for c in ns.c | sort(attribute='r,w,k') %}
+      {% if c.w not in ns.seen %}{% set ns.out = ns.out + [c] %}{% set ns.seen = ns.seen + [c.w] %}{% endif %}
+    {% endfor %}
+    {% set m = (ns.out | map(attribute='w') | max) if ns.out else 0 %}
+    {{ m }}
   attributes:
     stages: >
-      {% set ns = namespace(p=[], c=[], last=-1, out=[]) %}
-      {% for e in power_ids %}{% set w = states(e) | float(0) %}{% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}{% endfor %}
+      {% set ns = namespace(p=[], use=[], c=[], seen=[], out=[]) %}
+      {% for e in power_ids %}
+        {% set s = states(e) %}
+        {% set w = s | float(0) %}
+        {% set ns.use = ns.use + [s != 'unavailable'] %}
+        {% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}
+      {% endfor %}
       {% set n = ns.p | length %}
+      {% set f = first_heater | int(0) %}
+      {% set f_on = 1 <= f <= n and ns.use[f - 1] and (first_when in [none, ''] or is_state(first_when, 'on')) %}
       {% for i in range(1, 2 ** n) %}
-        {% set c = namespace(on=[], w=0, k=0) %}
-        {% for k in range(n) %}{% set b = (i // (2 ** k)) % 2 == 1 %}{% set c.on = c.on + [b] %}{% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}{% endfor %}
-        {% if max_w | float(0) <= 0 or c.w <= max_w | float(0) %}{% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on}] %}{% endif %}
+        {% set c = namespace(on=[], w=0, k=0, ok=true) %}
+        {% for k in range(n) %}
+          {% set b = (i // (2 ** k)) % 2 == 1 %}
+          {% if b and not ns.use[k] %}{% set c.ok = false %}{% endif %}
+          {% set c.on = c.on + [b] %}
+          {% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}
+        {% endfor %}
+        {% set alone = f_on and c.k == 1 and c.on[f - 1] %}
+        {% if c.ok and (max_w | float(0) <= 0 or c.w <= max_w | float(0)) %}
+          {% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on, 'r': 0 if alone else 1}] %}
+        {% endif %}
       {% endfor %}
-      {% set ns.out = [[0] + [false] * n] %}
-      {% for c in ns.c | sort(attribute='w,k') %}
-        {% if c.w != ns.last %}{% set ns.out = ns.out + [[c.w] + c.on] %}{% set ns.last = c.w %}{% endif %}
+      {% for c in ns.c | sort(attribute='r,w,k') %}
+        {% if c.w not in ns.seen %}{% set ns.out = ns.out + [c] %}{% set ns.seen = ns.seen + [c.w] %}{% endif %}
       {% endfor %}
-      {{ ns.out }}
+      {% set m = (ns.out | map(attribute='w') | max) if ns.out else 0 %}
+      {% set ns2 = namespace(l=[[0] + [false] * n]) %}
+      {% for c in ns.out %}{% set ns2.l = ns2.l + [[c.w] + c.on] %}{% endfor %}
+      {{ ns2.l }}
     levels: >
-      {% set ns = namespace(p=[], c=[], last=-1, out=[]) %}
-      {% for e in power_ids %}{% set w = states(e) | float(0) %}{% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}{% endfor %}
+      {% set ns = namespace(p=[], use=[], c=[], seen=[], out=[]) %}
+      {% for e in power_ids %}
+        {% set s = states(e) %}
+        {% set w = s | float(0) %}
+        {% set ns.use = ns.use + [s != 'unavailable'] %}
+        {% set ns.p = ns.p + [w if w > 0 else default_w | float(1000)] %}
+      {% endfor %}
       {% set n = ns.p | length %}
+      {% set f = first_heater | int(0) %}
+      {% set f_on = 1 <= f <= n and ns.use[f - 1] and (first_when in [none, ''] or is_state(first_when, 'on')) %}
       {% for i in range(1, 2 ** n) %}
-        {% set c = namespace(on=[], w=0, k=0) %}
-        {% for k in range(n) %}{% set b = (i // (2 ** k)) % 2 == 1 %}{% set c.on = c.on + [b] %}{% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}{% endfor %}
-        {% if max_w | float(0) <= 0 or c.w <= max_w | float(0) %}{% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on}] %}{% endif %}
+        {% set c = namespace(on=[], w=0, k=0, ok=true) %}
+        {% for k in range(n) %}
+          {% set b = (i // (2 ** k)) % 2 == 1 %}
+          {% if b and not ns.use[k] %}{% set c.ok = false %}{% endif %}
+          {% set c.on = c.on + [b] %}
+          {% if b %}{% set c.w = c.w + ns.p[k] %}{% set c.k = c.k + 1 %}{% endif %}
+        {% endfor %}
+        {% set alone = f_on and c.k == 1 and c.on[f - 1] %}
+        {% if c.ok and (max_w | float(0) <= 0 or c.w <= max_w | float(0)) %}
+          {% set ns.c = ns.c + [{'w': c.w, 'k': c.k, 'on': c.on, 'r': 0 if alone else 1}] %}
+        {% endif %}
       {% endfor %}
-      {% set m = (ns.c | map(attribute='w') | max) if ns.c else 0 %}
-      {% set ns.out = [0] %}
-      {% for c in ns.c | sort(attribute='w,k') %}
-        {% if c.w != ns.last %}{% set ns.out = ns.out + [(c.w / m * 100) | round(2)] %}{% set ns.last = c.w %}{% endif %}
+      {% for c in ns.c | sort(attribute='r,w,k') %}
+        {% if c.w not in ns.seen %}{% set ns.out = ns.out + [c] %}{% set ns.seen = ns.seen + [c.w] %}{% endif %}
       {% endfor %}
-      {{ ns.out }}
+      {% set m = (ns.out | map(attribute='w') | max) if ns.out else 0 %}
+      {% set ns2 = namespace(l=[0]) %}
+      {% for c in ns.out %}{% set ns2.l = ns2.l + [(c.w / m * 100) | round(2)] %}{% endfor %}
+      {{ ns2.l }}

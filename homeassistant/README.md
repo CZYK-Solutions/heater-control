@@ -52,6 +52,15 @@ template:
             {{ stages | map(attribute=0) | map('multiply', 100 / m) | map('round', 2) | list }}
 ```
 
+Any number of heaters works: one column per switch in `stages`, in the order of the switches
+in the blueprint. One heater of 2000 W is simply on or off:
+
+```yaml
+stages: "{{ [[0, false], [2000, true]] }}"
+```
+
+Three heaters give up to eight levels; list only the ones you want.
+
 Then add the helpers from the contract (`input_boolean.living_room_heater_request_on`,
 `input_number.living_room_heater_power_request_percentage` from 0 to 100 with step 0.01,
 `input_number.living_room_heater_level`), a power limit sensor in %, and an automation from

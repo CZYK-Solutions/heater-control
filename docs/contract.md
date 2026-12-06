@@ -197,6 +197,9 @@ chose there stays. The safety list still applies; see the
 [manual first](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/manual-first.md)
 convention.
 
+In ESPHome that includes the thermostat: while on Manual, set the global
+`heater_thermostat_turns_off` to `false`, so idle or off no longer switches the heater off.
+
 ## In Home Assistant
 
 Home Assistant works with states, not calls. So the contract in Home Assistant is a set of

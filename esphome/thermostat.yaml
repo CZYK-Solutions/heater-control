@@ -49,11 +49,19 @@ climate:
     idle_action:
       - lambda: |-
           ESP_LOGI("Climate", "Thermostat is idle.");
-      - script.execute: heater_turn_off
+      - if:
+          condition:
+            lambda: return id(heater_thermostat_turns_off);
+          then:
+            - script.execute: heater_turn_off
     off_mode:
       - lambda: |-
           ESP_LOGI("Climate", "Thermostat is turned OFF.");
-      - script.execute: heater_turn_off
+      - if:
+          condition:
+            lambda: return id(heater_thermostat_turns_off);
+          then:
+            - script.execute: heater_turn_off
     on_boot_restore_from: memory
 
 # Port: what the driver reports back. It has a safe default (NAN, which
@@ -108,6 +116,13 @@ globals:
   # heater through run_heat_control itself (a power controller) sets it
   # to false with !extend and calls heater_setpoint_control when it wants it.
   - id: heater_setpoint_control_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+  # The thermostat switches the heater off when it goes idle or off. An
+  # implementation with a manual mode sets this to false while on Manual:
+  # then the heater is left alone, as the contract asks (see Manual).
+  - id: heater_thermostat_turns_off
     type: bool
     restore_value: no
     initial_value: 'true'

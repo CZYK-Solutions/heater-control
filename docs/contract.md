@@ -91,6 +91,26 @@ Rules for every driver:
 
 A driver that cannot measure may estimate: the level it set times the power of that level.
 
+## How a driver states its levels
+
+The controller and the shared building blocks need to know which levels there are, in % of
+the maximum power, level 0 first (off).
+
+- **Home Assistant**: the attribute `levels` of `sensor.{heater}_max_power`, next to `stages`
+  for a driver on switches. See [In Home Assistant](#in-home-assistant).
+- **ESPHome**: a global `heater_levels` of type `std::vector<float>`. A diesel heater with ten
+  equal levels:
+
+  ```yaml
+  globals:
+    - id: heater_levels
+      type: std::vector<float>
+      initial_value: '{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}'
+  ```
+
+  A driver whose levels change, for example because it learns their power, writes the global
+  from a lambda. A stepless driver keeps it at `{0, 100}`: everything in between is possible.
+
 ## Several heaters as one
 
 A group of heaters is one heater to the controller. Two electric heaters of 720 W and
@@ -167,5 +187,3 @@ power count as one level.
 
 - The exact names of the reports in ESPHome.
 - Whether alternating is a shared building block per runtime or part of every driver.
-- How an ESPHome driver states its levels. In Home Assistant: a list of percentages, next to
-  the maximum power in W.

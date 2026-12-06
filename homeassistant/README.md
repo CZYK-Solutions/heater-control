@@ -16,6 +16,25 @@ two safety rules (no temperature, too hot).
    the switches.
 4. Restart Home Assistant, set a target on `climate.heater` and turn it to Heat.
 
+```mermaid
+flowchart LR
+  climate["climate.heater<br/>target, Heat or Off"] --> ctrl["Controller<br/>automation"]
+  ctrl --> req["Request helpers<br/>on, power %"]
+  powers["Power per heater<br/>720 W, 1110 W"] --> levels["Levels blueprint<br/>max power and<br/>levels 0, 39, 61, 100 %"]
+  req --> drv["Driver blueprint<br/>nearest or alternating"]
+  levels --> drv
+  limit["Power limit %"] --> drv
+  drv --> sw["Switches<br/>smart plugs"]
+  safety["Safety automation<br/>no temperature, too hot"] -. "Off" .-> climate
+
+  classDef helper fill:#f3f3f3,stroke:#999,color:#333
+  classDef bp fill:#fff4d6,stroke:#c9962b,color:#5c4400
+  class req,powers,limit helper
+  class levels,drv bp
+```
+
+Yellow are the two blueprints; the rest is in the package.
+
 The controller asks 50 % per degree below the target and adds a slow part near the target, so
 the room settles on the target. The driver alternates between two levels in a 10-minute period.
 In a simulated room with heaters of 720 and 1110 W it warmed up from 12 to 19 °C with 0.1 °C

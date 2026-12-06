@@ -1,0 +1,56 @@
+# Agent instructions
+
+Instructions for AI agents working on this repository. Tool-specific files (`CLAUDE.md` and
+others) point here. Local files in subfolders add to this file and win where they differ.
+
+## What this is
+
+A generic control layer for heaters, in ESPHome and Home Assistant. The contract in
+[docs/contract.md](docs/contract.md) is the centre: everything above it (thermostat,
+controller, safety) may not know which heater it drives, and everything below it (drivers)
+may not know why power is asked.
+
+## Conventions
+
+- Language: English, plain words, short sentences.
+- The Home Assistant side follows the
+  [Home Assistant Playbook](https://github.com/CZYK-Solutions/home-assistant-playbook):
+  [naming](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/naming.md),
+  [manual first](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/manual-first.md)
+  and the [Heating pattern](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/patterns/heating.md).
+- ESPHome: `id:` first, `name:` second, then `platform:` and the rest. Power in `W`, energy
+  in `kWh`.
+- Generic parts carry no brand or fuel in their names: `heater_*`, never `vevor_*` or
+  `diesel_*`. Brand and fuel belong in `drivers/`.
+- A change to the contract comes first, in `docs/contract.md`, before the code that needs it.
+- Entity names and ids that existing installs use do not change without a migration note.
+
+## Git and release
+
+- Every change through a pull request, never straight to `main`.
+- One subject per pull request.
+- Flashing devices and releasing Home Assistant is done by the owner, not by an agent.
+
+## Boundaries
+
+- Never read, write or commit secrets: `secrets.yaml`, `.env`, tokens, keys, API encryption
+  keys.
+- Examples in `setups/` hold no MAC addresses, IP addresses, wifi names or personal details.
+- Safety rules (overheating, no temperature reading, power limit) are never weakened to make
+  something else work.
+- Nothing here is copied from a private repository with its history; code comes in as a
+  clean copy.
+
+## Working
+
+- Small fix: do it, check it, say what changed.
+- Larger change: a short plan with choices first, build after approval.
+- Before handing over: `esphome config` on every example that the change touches, and say
+  what was not tested on a real heater.
+
+## Decisions
+
+- 2026-12-06: the controller asks for power as a percentage; the driver decides how to
+  deliver it (nearest level, alternating, stepless).
+- 2026-12-06: two runtimes, ESPHome and Home Assistant, share the contract and not the code.
+- 2026-12-06: licence MIT, the same as the driver and the playbook.

@@ -65,6 +65,17 @@ script:
           const float period = ${alternating_period_seconds};
           const float min_part = ${alternating_min_seconds};
 
+          // A stepless driver states only {0, 100}: everything in between is
+          // possible, so pass the request on as it is.
+          if (id(heater_levels).size() <= 2) {
+            float level = roundf(request);
+            if (!allow_off && level < 1.0f) level = 1.0f;
+            if (level == id(heater_alternating_level)) return;
+            id(heater_alternating_level) = level;
+            id(heater_set_power).execute((int) level);
+            return;
+          }
+
           // The levels the driver has, without off unless allowed.
           float low = NAN, high = NAN;
           for (float level : id(heater_levels)) {

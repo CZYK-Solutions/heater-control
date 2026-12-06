@@ -1,0 +1,179 @@
+blueprint:
+  name: Heater driver - switches as levels
+  description: >-
+    A driver for the heater contract: heaters on switches (smart plugs, relays) as one heater
+    with levels. It reads the power request in % from the controller, picks the nearest level,
+    stays under the power limit and sets the switches. A new switch goes on before the old one
+    goes off when every level fits under the limit. It sets the switches right again every
+    minute.
+
+
+    The setup provides a level plan: a sensor with the attribute `stages`, a list of
+    `[watt, switch 1 on, switch 2 on, ...]` per level, level 0 first (all off). The maximum power
+    sensor of the contract gives the same levels in %, in the attribute `levels`.
+
+
+    Contract: https://github.com/CZYK-Solutions/heater-control/blob/main/docs/contract.md
+  domain: automation
+  source_url: https://github.com/CZYK-Solutions/heater-control/blob/main/homeassistant/blueprints/automation/heater_switch_levels.yaml
+  author: CZYK. Solutions
+  input:
+    switches:
+      name: Switches
+      description: The switches of the heaters, in the order of the columns in `stages`.
+      selector:
+        entity:
+          domain: switch
+          multiple: true
+    plan:
+      name: Level plan
+      description: Sensor with the attribute `stages` (see above).
+      selector:
+        entity:
+          domain: sensor
+    max_power:
+      name: Maximum power
+      description: "Contract: `sensor.{heater}_max_power`, with the attribute `levels` in %."
+      selector:
+        entity:
+          domain: sensor
+    request_on:
+      name: Request on
+      description: "Contract: `input_boolean.{heater}_request_on`."
+      selector:
+        entity:
+          domain: input_boolean
+    request_percentage:
+      name: Power request
+      description: "Contract: `input_number.{heater}_power_request_percentage`."
+      selector:
+        entity:
+          domain: input_number
+    limit_percentage:
+      name: Power limit
+      description: >-
+        Contract: `sensor.{heater}_power_limit_percentage`. Unknown or unavailable counts as 0 %:
+        the heaters stay off.
+      selector:
+        entity:
+          domain: sensor
+    level:
+      name: Level
+      description: "Contract: `input_number.{heater}_level`, written by this driver."
+      selector:
+        entity:
+          domain: input_number
+    min_level_seconds:
+      name: Minimum time per level
+      description: >-
+        Seconds a level stays before the driver goes to another one, to spare the relays.
+        Switching off and lowering for the power limit go straight away. 0 when the controller
+        already keeps a minimum time.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          unit_of_measurement: s
+          mode: box
+
+mode: queued
+max: 3
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input request_on
+  - trigger: state
+    entity_id: !input request_percentage
+  - trigger: state
+    entity_id: !input limit_percentage
+  - trigger: state
+    entity_id: !input max_power
+    attribute: levels
+  - trigger: state
+    entity_id: !input plan
+    attribute: stages
+  - trigger: state
+    entity_id: !input switches
+  - trigger: time_pattern
+    minutes: "/1"
+  - trigger: homeassistant
+    event: start
+
+variables:
+  switch_ids: !input switches
+  plan_id: !input plan
+  max_power_id: !input max_power
+  request_on_id: !input request_on
+  request_percentage_id: !input request_percentage
+  limit_id: !input limit_percentage
+  level_id: !input level
+  min_seconds: !input min_level_seconds
+  stages: "{{ state_attr(plan_id, 'stages') or [[0]] }}"
+  levels: "{{ state_attr(max_power_id, 'levels') or [0] }}"
+  top: "{{ [stages | length, levels | length] | min - 1 }}"
+  current: "{{ [states(level_id) | int(0), top | int(0)] | min }}"
+  # Asked level: the nearest percentage; 0 when the request is off.
+  request_level: >
+    {% set req = states(request_percentage_id) | float(0) %}
+    {% set ns = namespace(k=0, d=1000) %}
+    {% if is_state(request_on_id, 'on') %}
+      {% for p in levels[:top | int(0) + 1] %}
+        {% if (p - req) | abs < ns.d %}{% set ns.k = loop.index0 %}{% set ns.d = (p - req) | abs %}{% endif %}
+      {% endfor %}
+    {% endif %}
+    {{ ns.k }}
+  # Highest level under the limit. A limit exactly on a level is that level, also when a lower
+  # level has less power (a plan does not have to rise in power).
+  limit_level: >
+    {% set lim = states(limit_id) | float(none) %}
+    {% set ns = namespace(k=0) %}
+    {% if lim is number %}
+      {% for p in levels[:top | int(0) + 1] %}
+        {% if p <= lim + 0.001 %}{% set ns.k = loop.index0 %}{% endif %}
+      {% endfor %}
+      {% for p in levels[:top | int(0) + 1] %}
+        {% if (p - lim) | abs <= 0.001 %}{% set ns.k = loop.index0 %}{% endif %}
+      {% endfor %}
+    {% endif %}
+    {{ ns.k }}
+  # Minimum time per level; off and lowering for the limit go straight away.
+  level: >
+    {% set want = [request_level | int(0), limit_level | int(0)] | min %}
+    {% set s = states[level_id] %}
+    {% set age = (now() - s.last_changed).total_seconds() if s is not none else 100000 %}
+    {% if min_seconds | float(0) > 0 and want != current and want > 0
+          and limit_level | int(0) >= current and age < min_seconds | float(0) %}
+      {{ current }}
+    {% else %}
+      {{ want }}
+    {% endif %}
+  # A new switch first, then the old one off, but only when every level fits under the limit.
+  make_first: "{{ limit_level | int(0) >= top | int(0) }}"
+  switch_steps: >
+    {% set ns = namespace(l=[]) %}
+    {% for e in switch_ids %}
+      {% set w = (stages[level | int(0)][loop.index] | default(false)) == true %}
+      {% if states(e) in ['on', 'off'] and w != is_state(e, 'on') %}
+        {% set ns.l = ns.l + [{'entity': e, 'on': w}] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.l | sort(attribute='on', reverse=make_first) }}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ level | int(0) != states(level_id) | int(0) }}"
+    then:
+      - action: input_number.set_value
+        target:
+          entity_id: "{{ level_id }}"
+        data:
+          value: "{{ level }}"
+  - repeat:
+      for_each: "{{ switch_steps }}"
+      sequence:
+        - action: "switch.turn_{{ 'on' if repeat.item.on else 'off' }}"
+          target:
+            entity_id: "{{ repeat.item.entity }}"

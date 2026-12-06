@@ -1,0 +1,192 @@
+# Heater control in one file: heaters on switches, a thermostat and a simple controller.
+#
+# 1. Import the two blueprints (links in homeassistant/README.md).
+# 2. Copy this file to packages/heater.yaml in your configuration.
+# 3. Fill in the places marked FILL IN: the room temperature, the power per heater, the switches.
+# 4. Restart Home Assistant (a new climate entity needs a restart once).
+#
+# You get climate.heater: set a target and turn it to Heat. The controller asks for a power in %
+# and the driver switches the heaters, alternating between two levels for anything in between.
+# For a second group of heaters, copy the file and replace "heater" with, for example,
+# "bedroom_heater" everywhere.
+#
+# Contract: https://github.com/CZYK-Solutions/heater-control/blob/main/docs/contract.md
+
+climate:
+  - platform: generic_thermostat
+    name: heater
+    unique_id: heater
+    target_sensor: sensor.heater_room_temperature
+    # Not switched by the thermostat: the controller below does that. This only shows "heating".
+    heater: switch.heater_any
+    min_temp: 5
+    max_temp: 25
+    target_temp_step: 0.5
+    precision: 0.1
+
+input_boolean:
+  # Contract: request on, set by the controller.
+  heater_request_on:
+    name: Heater request on
+    icon: mdi:radiator
+
+input_number:
+  # Contract: power request in %, set by the controller.
+  heater_power_request_percentage:
+    name: Heater power request
+    min: 0
+    max: 100
+    step: 0.01
+    unit_of_measurement: "%"
+    icon: mdi:radiator
+    mode: box
+  # Contract: the level the driver delivers now, set by the driver.
+  heater_level:
+    name: Heater level
+    min: 0
+    max: 31
+    step: 1
+    icon: mdi:stairs
+    mode: box
+  # Internal: the slow part of the controller, so the room reaches the target exactly.
+  heater_controller_integral_percentage:
+    name: Heater controller integral
+    min: 0
+    max: 100
+    step: 0.01
+    unit_of_measurement: "%"
+    mode: box
+
+template:
+  # Contract: maximum power and the levels, built from the power of each heater.
+  - use_blueprint:
+      path: CZYK-Solutions/heater_levels.yaml
+      input:
+        # FILL IN: one entity per heater with its power in W, in the same order as the switches
+        # below: a sensor that measures it, or an input_number with the rated power.
+        powers:
+          - sensor.heater_1_power
+          - sensor.heater_2_power
+        # Leave out combinations above this power, for example a 2500 W circuit. 0 is no limit.
+        max_total_power_w: 0
+    name: heater_max_power
+    unique_id: heater_max_power
+
+  # The room temperature for the thermostat and the safety rule.
+  - sensor:
+      - name: heater_room_temperature
+        unique_id: heater_room_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        # FILL IN: the room temperature sensor, in both lines.
+        availability: "{{ states('sensor.room_temperature') | is_number }}"
+        state: "{{ states('sensor.room_temperature') }}"
+
+  # Contract: the power limit in %. Always 100 here; replace it with your own limit if needed.
+  - sensor:
+      - name: heater_power_limit_percentage
+        unique_id: heater_power_limit_percentage
+        unit_of_measurement: "%"
+        state: "100"
+
+  # For the thermostat: on while a heater is on.
+  - switch:
+      - name: heater_any
+        unique_id: heater_any
+        icon: mdi:radiator
+        state: "{{ states('input_number.heater_level') | int(0) > 0 }}"
+        turn_on:
+          - event: heater_thermostat_call
+            event_data: {call: "on"}
+        turn_off:
+          - event: heater_thermostat_call
+            event_data: {call: "off"}
+
+automation:
+  # Driver: turns the power request into a level and sets the switches.
+  - id: heater_driver
+    alias: Heater - driver
+    use_blueprint:
+      path: CZYK-Solutions/heater_switch_levels.yaml
+      input:
+        # FILL IN: the switches of the heaters, in the same order as the powers above.
+        switches:
+          - switch.heater_1
+          - switch.heater_2
+        plan: sensor.heater_max_power
+        max_power: sensor.heater_max_power
+        request_on: input_boolean.heater_request_on
+        request_percentage: input_number.heater_power_request_percentage
+        limit_percentage: sensor.heater_power_limit_percentage
+        level: input_number.heater_level
+        delivery: alternating
+        period_minutes: 10
+
+  # Controller: power in % from how far the room is below the target. 50 % per degree, plus a
+  # slow part that grows 1 % per degree per minute while the room is within a degree of the
+  # target, so a room that needs half power settles at the target and not below it.
+  - id: heater_controller
+    alias: Heater - controller
+    mode: queued
+    max: 3
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: climate.heater
+      - trigger: time_pattern
+        minutes: "/1"
+        id: minute
+      - trigger: homeassistant
+        event: start
+    variables:
+      heating: "{{ is_state('climate.heater', 'heat') }}"
+      t_in: "{{ state_attr('climate.heater', 'current_temperature') | float(none) }}"
+      target: "{{ state_attr('climate.heater', 'temperature') | float(none) }}"
+      error: "{{ (target - t_in) if heating and t_in is number and target is number else 0 }}"
+      integral: >
+        {% set i = states('input_number.heater_controller_integral_percentage') | float(0) %}
+        {% if not heating %}0
+        {% elif trigger is defined and trigger.id == 'minute' and error | abs < 1 %}{{ ([[i + error * 1, 0] | max, 100] | min) | round(2) }}
+        {% else %}{{ i }}{% endif %}
+      percentage: "{{ ([[error * 50 + integral | float(0), 0] | max, 100] | min) | round(2) }}"
+      request_on: "{{ heating and percentage | float(0) > 0 }}"
+    actions:
+      - action: input_number.set_value
+        target: {entity_id: input_number.heater_controller_integral_percentage}
+        data: {value: "{{ integral }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.heater_power_request_percentage}
+        data: {value: "{{ percentage if request_on else 0 }}"}
+      - action: "input_boolean.turn_{{ 'on' if request_on else 'off' }}"
+        target: {entity_id: input_boolean.heater_request_on}
+
+  # Safety: no temperature for 15 minutes, or too hot: thermostat off and a notification.
+  - id: heater_safety
+    alias: Heater - safety
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.heater_room_temperature
+        to: unavailable
+        for: {minutes: 15}
+        id: no_temperature
+      - trigger: numeric_state
+        entity_id: sensor.heater_room_temperature
+        above: 30
+        for: {minutes: 2}
+        id: too_hot
+    conditions:
+      - condition: state
+        entity_id: climate.heater
+        state: heat
+    actions:
+      - action: climate.set_hvac_mode
+        target: {entity_id: climate.heater}
+        data: {hvac_mode: "off"}
+      - action: persistent_notification.create
+        data:
+          notification_id: heater_safety
+          title: Heater switched off
+          message: >-
+            {{ 'No room temperature for 15 minutes.' if trigger.id == 'no_temperature'
+               else 'The room is above 30 °C.' }} The thermostat is off; turn it back on when it is safe.

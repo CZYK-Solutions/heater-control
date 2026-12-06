@@ -4,6 +4,24 @@ For heaters that Home Assistant switches itself, such as electric heaters on sma
 names follow [the contract](../docs/contract.md#in-home-assistant): the controller writes the
 requests into helpers, the driver reads them and writes its reports.
 
+## Quick start
+
+One file does it all: [`packages/heater.yaml`](packages/heater.yaml). It holds a thermostat
+(`climate.heater`), a simple controller, the levels, the helpers of the contract, the driver and
+two safety rules (no temperature, too hot).
+
+1. Import both blueprints with the links below.
+2. Copy `packages/heater.yaml` into the `packages/` folder of your configuration.
+3. Fill in the places marked `FILL IN`: the room temperature sensor, the power per heater and
+   the switches.
+4. Restart Home Assistant, set a target on `climate.heater` and turn it to Heat.
+
+The controller asks 50 % per degree below the target and adds a slow part near the target, so
+the room settles on the target. The driver alternates between two levels in a 10-minute period.
+In a simulated room with heaters of 720 and 1110 W it warmed up from 12 to 19 °C with 0.1 °C
+overshoot and then held 19 °C within 0.1 °C. Bring your own controller by leaving this one out
+and setting the two request helpers yourself.
+
 ## Blueprints
 
 | Blueprint | Kind | What |

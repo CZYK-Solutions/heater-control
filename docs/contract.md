@@ -125,8 +125,47 @@ chose there stays. The safety list still applies; see the
 [manual first](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/manual-first.md)
 convention.
 
+## In Home Assistant
+
+Home Assistant works with states, not calls. So the contract in Home Assistant is a set of
+entities with a role: the controller writes the requests into helpers, the driver reads them
+and writes its reports into sensors. A helper keeps the last request across a restart, shows
+on a dashboard, and lets the driver set the heater right again every minute.
+
+`{heater}` is the concept the heater belongs to, as in the
+[naming](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/naming.md)
+convention: `living_room_heater`, `habitat_climate_heater`.
+
+Requests, written by the controller:
+
+| Role | Entity | Meaning |
+| --- | --- | --- |
+| on | `input_boolean.{heater}_request_on` | on: the heater may heat; off: the heater stops |
+| power | `input_number.{heater}_power_request_percentage` | 0 to 100 %, the share of the maximum power |
+| power limit | `sensor.{heater}_power_limit_percentage` | at most this, straight away; set by the setup, not by the controller |
+| target | `input_number.{heater}_temperature_request_c` | only for a heater that regulates itself |
+
+Reports, written by the driver:
+
+| Role | Entity | Meaning |
+| --- | --- | --- |
+| maximum power | `sensor.{heater}_max_power` | W; attribute `levels`: the levels in %, from 0 to 100 |
+| delivered power | `sensor.{heater}_power` | W, measured or estimated |
+| level | `input_number.{heater}_level` | the level it delivers now, as an index in `levels`; 0 is off |
+| running | `binary_sensor.{heater}_running` | on while the heater heats |
+| fault | `binary_sensor.{heater}_fault` | device class `problem`; attribute `faults`: a list of texts |
+
+The entity ids are the recommended names. A driver or controller that is shared as a
+blueprint takes them as inputs, so an existing install can keep its own ids and still follow
+the contract.
+
+A controller that wants to think in levels may: it reads `levels` and asks for exactly the
+percentage of the level it wants. The driver then gives that level. Levels with the same
+power count as one level.
+
 ## Open points
 
-- The exact names of the reports in ESPHome and in Home Assistant.
+- The exact names of the reports in ESPHome.
 - Whether alternating is a shared building block per runtime or part of every driver.
-- How a driver states its levels: a list of percentages, or a list of watts.
+- How an ESPHome driver states its levels. In Home Assistant: a list of percentages, next to
+  the maximum power in W.

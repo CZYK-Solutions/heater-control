@@ -91,6 +91,18 @@ Rules for every driver:
 
 A driver that cannot measure may estimate: the level it set times the power of that level.
 
+In ESPHome a driver defines these ids, all of them, like the scripts: a report it cannot give
+stays unknown (`NAN`, or an empty text). Mark them `internal: true` when Home Assistant
+should not see them.
+
+| Report | ESPHome | Unit |
+| --- | --- | --- |
+| maximum power | sensor `heater_max_power` | W |
+| delivered power now | sensor `heater_power` | W |
+| level now | sensor `heater_level` | the index in the levels, 0 is off |
+| running | binary_sensor `heater_running` | on while it heats, also while it warms up |
+| fault | text_sensor `heater_fault` | empty when there is none |
+
 ## How a driver states its levels
 
 A driver states which levels it has, in % of the maximum power, level 0 first (off).
@@ -187,5 +199,4 @@ power count as one level.
 
 ## Open points
 
-- The exact names of the reports in ESPHome.
 - Whether alternating is a shared building block per runtime or part of every driver.

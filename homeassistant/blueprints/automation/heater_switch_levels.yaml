@@ -63,6 +63,30 @@ blueprint:
       selector:
         entity:
           domain: input_number
+    delivery:
+      name: Delivery
+      description: >-
+        Nearest level: the level closest to the request. Alternating (PWM): switches between the
+        two levels around the request within a period, the higher one first, so the average
+        matches the request. With one heater, alternating is on and off in a period.
+      default: nearest
+      selector:
+        select:
+          options:
+            - label: Nearest level
+              value: nearest
+            - label: Alternating (PWM)
+              value: alternating
+    period_minutes:
+      name: Period for alternating
+      description: Minutes per cycle; the share above the lower level is rounded to whole minutes.
+      default: 10
+      selector:
+        number:
+          min: 2
+          max: 60
+          unit_of_measurement: min
+          mode: box
     min_level_seconds:
       name: Minimum time per level
       description: >-
@@ -110,6 +134,8 @@ variables:
   limit_id: !input limit_percentage
   level_id: !input level
   min_seconds: !input min_level_seconds
+  delivery: !input delivery
+  period: !input period_minutes
   stages: "{{ state_attr(plan_id, 'stages') or [[0]] }}"
   levels: "{{ state_attr(max_power_id, 'levels') or [0] }}"
   top: "{{ [stages | length, levels | length] | min - 1 }}"
@@ -138,9 +164,31 @@ variables:
       {% endfor %}
     {% endif %}
     {{ ns.k }}
+  # Alternating: the two levels around the request (capped at the limit), the higher one for
+  # the first part of every period. Minutes are counted from the clock, so no state is needed.
+  alternating_level: >
+    {% set req = states(request_percentage_id) | float(0) %}
+    {% set lim_pct = levels[limit_level | int(0)] %}
+    {% set r = [req, lim_pct] | min %}
+    {% set ns = namespace(lo=0, lp=-1, hi=-1, hp=1000) %}
+    {% for p in levels[:top | int(0) + 1] %}
+      {% if p <= r + 0.001 and p > ns.lp %}{% set ns.lo = loop.index0 %}{% set ns.lp = p %}{% endif %}
+      {% if p >= r - 0.001 and p < ns.hp and p <= lim_pct + 0.001 %}{% set ns.hi = loop.index0 %}{% set ns.hp = p %}{% endif %}
+    {% endfor %}
+    {% if not is_state(request_on_id, 'on') %}
+      0
+    {% elif ns.hi < 0 or ns.hp - ns.lp <= 0.001 %}
+      {{ ns.lo }}
+    {% else %}
+      {% set cycle = [period | int(10), 1] | max %}
+      {% set on_minutes = ((r - ns.lp) / (ns.hp - ns.lp) * cycle) | round(0) | int %}
+      {% set minute = (as_timestamp(now()) // 60) | int % cycle %}
+      {{ ns.hi if minute < on_minutes else ns.lo }}
+    {% endif %}
   # Minimum time per level; off and lowering for the limit go straight away.
   level: >
-    {% set want = [request_level | int(0), limit_level | int(0)] | min %}
+    {% set asked = alternating_level if delivery == 'alternating' else request_level %}
+    {% set want = [asked | int(0), limit_level | int(0)] | min %}
     {% set s = states[level_id] %}
     {% set age = (now() - s.last_changed).total_seconds() if s is not none else 100000 %}
     {% if min_seconds | float(0) > 0 and want != current and want > 0

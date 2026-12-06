@@ -61,5 +61,6 @@ may not know why power is asked.
 - 2026-12-06: in Home Assistant the contract is a set of entities with a role (helpers for the
   requests, sensors for the reports), not scripts; shared blueprints take them as inputs.
 - 2026-12-06: the first Home Assistant driver is a blueprint (switches as levels); the level
-  plan stays with the setup, so the blueprint names no heater.
+  plan comes from a template blueprint (every combination, low to high) or from the setup,
+  and the driver delivers by nearest level or by alternating (PWM) within a period.
 - 2026-12-06: licence MIT, the same as the driver and the playbook.

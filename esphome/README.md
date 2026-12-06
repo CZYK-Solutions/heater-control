@@ -86,9 +86,18 @@ It needs the driver's levels in the global `heater_levels` (see the
 0 % does not mean off: with `alternating_allow_off: "false"` the heater runs its lowest level.
 To switch off, call `heater_alternating_stop` and then `heater_turn_off`.
 
+A period starts at the first request. The split is fixed at that moment, from the request
+then, so it does not jitter within a period; a new request counts from the next period. A
+controller that wants it sooner (the room drops fast, a fan speeds up) calls
+`heater_alternating_restart`. A limit works straight away: no level above it, also halfway
+through a period. A controller that calls `heater_alternate` every few seconds sets the pace;
+otherwise the package ticks every 5 s by itself.
+
 | Id | What |
 | --- | --- |
 | `heater_alternate(percentage: float)` | start or change the request; safe to call every tick |
+| `heater_alternating_restart` | start a new period now, with the request at that moment |
+| `heater_alternating_set_limit(percentage: float)` | at most this, straight away: a power limit or a burner guard; 100 lifts it |
 | `heater_alternating_stop` | stop; call it before `heater_turn_off` or before calling `heater_set_power` yourself |
 
 | Substitution | Default | What |

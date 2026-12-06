@@ -7,6 +7,12 @@
 # matches the request. It hands each level to the driver with
 # heater_set_power(level), which the driver turns into exactly that level.
 #
+# Each period starts at the first request, or when the controller calls
+# heater_alternating_restart (say, because the room changed fast). The split
+# is fixed at the start of a period, from the request at that moment, so it
+# does not jitter within one. A limit (heater_alternating_set_limit) works
+# straight away: no level above it, also halfway through a period.
+#
 # Needs from the driver: the script heater_set_power(percentage: int) and the
 # global heater_levels (std::vector<float>, the levels in %, 0 first). See
 # docs/contract.md and README.md in this folder.
@@ -34,15 +40,62 @@ globals:
     type: float
     restore_value: no
     initial_value: '-1'
+  # At most this %, set by something outside the controller (a power limit,
+  # a burner guard). 100: no limit.
+  - id: heater_alternating_limit
+    type: float
+    restore_value: no
+    initial_value: '100'
+  # The current period: its start (s since boot, 0 = start one now), the
+  # seconds on the high level, and the two levels.
+  - id: heater_alternating_started_s
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: heater_alternating_high_s
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: heater_alternating_low
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: heater_alternating_high
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  # Last call of heater_alternate (ms). A controller that calls it every few
+  # seconds sets the pace; the interval below only runs when it does not.
+  - id: heater_alternating_called_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
 
 script:
-  # Start or change the request. Safe to call every tick.
+  # Start or change the request. Safe to call every tick. A change takes effect
+  # at the start of the next period, or now after heater_alternating_restart.
   - id: heater_alternate
     parameters:
       percentage: float
     then:
       - lambda: |-
           id(heater_alternating_request) = clamp(percentage, 0.0f, 100.0f);
+          id(heater_alternating_called_ms) = millis();
+          id(heater_alternating_tick).execute();
+
+  # Start a new period at the next tick, with the request at that moment.
+  - id: heater_alternating_restart
+    then:
+      - lambda: |-
+          id(heater_alternating_started_s) = 0;
+
+  # At most this %, straight away. 100 (or NAN) lifts the limit.
+  - id: heater_alternating_set_limit
+    parameters:
+      percentage: float
+    then:
+      - lambda: |-
+          id(heater_alternating_limit) = isnan(percentage) ? 100.0f : clamp(percentage, 0.0f, 100.0f);
           id(heater_alternating_tick).execute();
 
   # Stop alternating. Call it before heater_turn_off or before a controller
@@ -52,6 +105,7 @@ script:
       - lambda: |-
           id(heater_alternating_request) = NAN;
           id(heater_alternating_level) = -1;
+          id(heater_alternating_started_s) = 0;
 
   # Pick the level for this moment in the period and hand it to the driver
   # when it changes.
@@ -62,53 +116,77 @@ script:
           if (isnan(request)) return;
 
           const bool allow_off = ${alternating_allow_off};
-          const float period = ${alternating_period_seconds};
-          const float min_part = ${alternating_min_seconds};
+          uint32_t period_s = ${alternating_period_seconds};
+          if (period_s < 1) period_s = 1;
+          const uint32_t min_s = ${alternating_min_seconds};
+          const float limit = id(heater_alternating_limit);
+
+          auto apply = [&](float level) {
+            if (level == id(heater_alternating_level)) return;
+            ESP_LOGI("Alternating", "Request %.1f%%: level %.0f%%", request, level);
+            id(heater_alternating_level) = level;
+            id(heater_set_power).execute((int) roundf(level));
+          };
 
           // A stepless driver states only {0, 100}: everything in between is
           // possible, so pass the request on as it is.
           if (id(heater_levels).size() <= 2) {
-            float level = roundf(request);
+            float level = roundf(std::min(request, limit));
             if (!allow_off && level < 1.0f) level = 1.0f;
-            if (level == id(heater_alternating_level)) return;
-            id(heater_alternating_level) = level;
-            id(heater_set_power).execute((int) level);
+            apply(level);
             return;
           }
 
-          // The levels the driver has, without off unless allowed.
-          float low = NAN, high = NAN;
-          for (float level : id(heater_levels)) {
-            if (level <= 0.0f && !allow_off) continue;
-            if (level <= request && (isnan(low) || level > low)) low = level;
-            if (level >= request && (isnan(high) || level < high)) high = level;
-          }
-          if (isnan(low) && isnan(high)) return;  // no levels: nothing to do
-
-          float level;
-          if (isnan(low)) {
-            level = high;  // below the lowest level: run the lowest
-          } else if (isnan(high) || high == low) {
-            level = low;   // exactly on a level, or above the highest
-          } else {
-            float high_part = (request - low) / (high - low) * period;
-            if (high_part < min_part) {
-              level = low;
-            } else if (period - high_part < min_part) {
-              level = high;
-            } else {
-              float second = fmodf(millis() / 1000.0f, period);
-              level = second < high_part ? high : low;
+          // The highest level at or below p, or the lowest one when none is
+          // (off left out unless allowed). NAN without levels.
+          auto at_or_below = [&](float p) {
+            float best = NAN, lowest = NAN;
+            for (float level : id(heater_levels)) {
+              if (level <= 0.0f && !allow_off) continue;
+              if (isnan(lowest) || level < lowest) lowest = level;
+              if (level <= p && (isnan(best) || level > best)) best = level;
             }
+            return isnan(best) ? lowest : best;
+          };
+
+          // A new period: fix the two levels and the split from the request now.
+          uint32_t now_s = millis() / 1000;
+          uint32_t started_s = id(heater_alternating_started_s);
+          if (started_s == 0 || now_s - started_s >= period_s) {
+            float low = at_or_below(request);
+            float high = NAN;
+            for (float level : id(heater_levels)) {
+              if (level <= 0.0f && !allow_off) continue;
+              if (level >= request && (isnan(high) || level < high)) high = level;
+            }
+            if (isnan(low)) return;  // no levels: nothing to do
+            uint32_t high_s = 0;
+            if (isnan(high) || high <= low) {
+              high = low;            // on a level, above the highest, or below the lowest
+            } else {
+              float fraction = (request - low) / (high - low);
+              high_s = uint32_t(fraction * period_s);
+              if (high_s < min_s) high_s = 0;
+              if (period_s - high_s < min_s) high_s = period_s;
+            }
+            id(heater_alternating_started_s) = now_s == 0 ? 1 : now_s;
+            id(heater_alternating_high_s) = high_s;
+            id(heater_alternating_low) = low;
+            id(heater_alternating_high) = high;
+            started_s = id(heater_alternating_started_s);
+            ESP_LOGI("Alternating", "Period: request %.1f%% -> %us on %.0f%%, %us on %.0f%%",
+                     request, (unsigned) high_s, high, (unsigned) (period_s - high_s), low);
           }
 
-          if (level == id(heater_alternating_level)) return;
-          ESP_LOGI("Alternating", "Request %.0f%%: level %.0f%% (between %.0f%% and %.0f%%)",
-                   request, level, low, high);
-          id(heater_alternating_level) = level;
-          id(heater_set_power).execute((int) roundf(level));
+          // Higher level first, so a correction lands as early as possible.
+          float level = (now_s - started_s) < id(heater_alternating_high_s)
+                            ? id(heater_alternating_high) : id(heater_alternating_low);
+          if (level > limit) level = at_or_below(limit);
+          apply(level);
 
 interval:
-  - interval: 10s
+  - interval: 5s
     then:
-      - script.execute: heater_alternating_tick
+      - lambda: |-
+          if (millis() - id(heater_alternating_called_ms) < 10000) return;
+          id(heater_alternating_tick).execute();

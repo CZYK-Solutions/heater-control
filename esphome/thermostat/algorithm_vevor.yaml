@@ -1,0 +1,19 @@
+script:
+  - id: algorithm_vevor
+    then:
+      - lambda: |-
+          float target_temp = id(heater_thermostat).target_temperature;
+          int target_temp_int = static_cast<int>(roundf(target_temp));
+
+          if (target_temp_int == id(heater_temperature)) {
+            return;
+          }
+
+          ESP_LOGI("ClimateVevor", "Set heater target temperature to %.1f°C", target_temp);
+
+          id(heater_set_temperature).execute(target_temp_int);
+
+sensor:
+  - id: !extend heater_room_temperature
+    internal: !remove
+    disabled_by_default: true

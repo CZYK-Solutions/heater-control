@@ -1,0 +1,68 @@
+# Soft-start on top of the dither
+# Optional
+#
+# v2.3 dither with the v2.2 soft-start as last clamp. Uses the v2.2 soft-start
+# scripts and its duration setting. While the dither is in control (it has a
+# learned base and is near target) the clamp is skipped: the 'almost latched'
+# 10% would cut its periods short. The soft-start after an idle latch still
+# applies, because the dither stays out of the way while it runs.
+#
+# The soft-start ends early when 10% is clearly not enough: the burner has been
+# burning for 8 minutes (past ignition and warm-up) and the room is still 1 °C
+# or more below target. The dither then takes over from its base. On the night
+# of 25-11-2026 (target 14 °C, outdoor -1.7 °C) the soft-start held 10% for the
+# full 30 minutes while the room fell to 11.5 °C; v1.4 wound up to 100% in the
+# meantime, the dither took that over and every cycle overshot to the latch.
+
+script:
+  - id: algorithm_climate_v2_4_compute
+    parameters:
+      result: float&
+    then:
+      - lambda: |-
+          bool sofstart_active;
+          id(algorithm_climate_v2_2_check_sofstart).execute(sofstart_active);
+
+          // Release the soft-start when 10% does not hold the room.
+          static uint32_t burning_since = 0;
+          uint32_t now_s = millis() / 1000;
+          bool is_burning = id(heater_burner_state).state
+            && id(heater_thermostat).action == climate::CLIMATE_ACTION_HEATING;
+          if (!is_burning) {
+            burning_since = 0;
+          } else if (burning_since == 0) {
+            burning_since = now_s;
+          }
+          float err = id(climate_error).state;
+          if (sofstart_active && burning_since != 0 && now_s - burning_since >= 8 * 60
+              && !isnan(err) && err >= 1.0f) {
+            ESP_LOGI("ClimateV2.4", "Room %.1f°C below target after %u min burning, 10%% is not enough: soft-start ends",
+              err, (unsigned) ((now_s - burning_since) / 60));
+            id(algorithm_climate_v2_2_sofstart_since) = 0;
+            sofstart_active = false;
+          }
+
+          float proposed_power;
+          bool dithering;
+          id(algorithm_climate_v2_3_run).execute(sofstart_active, dithering, proposed_power);
+          if (dithering) {
+            result = proposed_power;
+          } else {
+            id(algorithm_climate_v2_2_apply_sofstart).execute(proposed_power, sofstart_active, result);
+          }
+
+          if (result > 100.0f) result = 100.0f;
+          if (result < 0.0f) result = 0.0f;
+
+          id(algorithm_climate_v2_4_proposed_power).publish_state(result);
+
+sensor:
+  - id: algorithm_climate_v2_4_proposed_power
+    name: "Climate V2.4 Proposed Power"
+    filters:
+      # Shown only while this stage sets the power; the logic reads raw_state.
+      - lambda: |-
+          return id(algorithm_active_stage) == 24 ? x : NAN;
+    platform: template
+    unit_of_measurement: "%"
+    entity_category: diagnostic

@@ -1,0 +1,61 @@
+# Applies power curve
+# Optional
+#
+# Allows for more aggressive heating at higher errors, and more gentle heating at lower errors.
+
+
+number:
+  - id: algorithm_climate_v1_3_power_curve_factor
+    platform: template
+    name: "Climate V1.3 Power Curve Factor"
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 200
+    step: 5
+    initial_value: 50
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    icon: "mdi:chart-line"
+    mode: BOX
+
+script:
+  - id: algorithm_climate_v1_3_compute
+    parameters:
+      result: float&
+    then:
+      - lambda: |-
+          float proposed_power;
+          id(algorithm_climate_v1_2_compute).execute(proposed_power);
+          
+          float pct = proposed_power / 100.0f;
+          float factor = id(algorithm_climate_v1_3_power_curve_factor).state / 100.0f;
+          float curve_start = 0.3f;
+          if (pct < curve_start) {
+            float max = powf(curve_start, factor);
+            pct = pct * (max / curve_start);
+          } else {
+            pct = powf(pct, factor);
+          }
+          
+          proposed_power = lroundf(pct * 100);
+          
+          if (proposed_power > 100.0f) proposed_power = 100.0f;
+          if (proposed_power < 0.0f) proposed_power = 0.0f;
+          
+          result = proposed_power;
+          
+          id(algorithm_climate_v1_3_proposed_power).publish_state(result);
+          
+
+sensor:
+  - platform: template
+    id: algorithm_climate_v1_3_proposed_power
+    name: "Climate V1.3 Proposed Power"
+    filters:
+      # Shown only while this stage sets the power; the logic reads raw_state.
+      - lambda: |-
+          return id(algorithm_active_stage) == 13 ? x : NAN;
+    unit_of_measurement: "%"
+#    disabled_by_default: true
+    entity_category: diagnostic

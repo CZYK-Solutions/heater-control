@@ -3,8 +3,8 @@
 One control layer for any heater, in ESPHome and Home Assistant.
 
 > [!WARNING]
-> Version 0, under construction. Today this repository holds the contract; the ESPHome and
-> Home Assistant layers move in step by step. Names can still change.
+> Version 0, under construction. Today this repository holds the contract and the ESPHome layer; the Home
+> Assistant layer moves in step by step. Names can still change.
 
 A diesel heater with ten power levels and two electric heaters on smart plugs look different,
 but they ask for the same things: a thermostat people understand, a controller that reaches
@@ -47,7 +47,7 @@ The two share the contract and the ideas, not the code.
 | Folder | What | Status |
 | --- | --- | --- |
 | `docs/` | the contract, the controller ideas, the safety list | contract: draft |
-| `esphome/` | interface, thermostat, algorithms, guards | planned |
+| [`esphome/`](esphome/README.md) | thermostat, algorithms, thermal guard, manual control | moved in unchanged; generic names next |
 | `homeassistant/` | blueprints, template macros, packages | planned |
 | `drivers/` | how each kind of heater meets the contract | planned |
 | `setups/` | complete examples: a diesel heater on an ESP, two electric heaters | planned |

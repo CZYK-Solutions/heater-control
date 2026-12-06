@@ -93,8 +93,10 @@ A driver that cannot measure may estimate: the level it set times the power of t
 
 ## How a driver states its levels
 
-The controller and the shared building blocks need to know which levels there are, in % of
-the maximum power, level 0 first (off).
+A driver states which levels it has, in % of the maximum power, level 0 first (off).
+Alternating needs them: it has to know the two levels around a request. A controller may
+use them, for example to stop its integral from winding up at the highest level, or to
+think in levels; it does not have to.
 
 - **Home Assistant**: the attribute `levels` of `sensor.{heater}_max_power`, next to `stages`
   for a driver on switches. See [In Home Assistant](#in-home-assistant).

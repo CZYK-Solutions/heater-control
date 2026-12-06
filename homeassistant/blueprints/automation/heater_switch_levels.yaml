@@ -8,9 +8,12 @@ blueprint:
     minute.
 
 
-    The setup provides a level plan: a sensor with the attribute `stages`, a list of
-    `[watt, switch 1 on, switch 2 on, ...]` per level, level 0 first (all off). The maximum power
-    sensor of the contract gives the same levels in %, in the attribute `levels`.
+    The levels come from a sensor. The easiest way is the blueprint "Heater levels - switches
+    with a power each", which builds them from the power of each heater:
+    https://github.com/CZYK-Solutions/heater-control/blob/main/homeassistant/blueprints/template/heater_levels.yaml
+    Its sensor goes into both "Level plan" and "Maximum power". You can also make your own sensor
+    with the attributes `stages` (`[watt, switch 1 on, switch 2 on, ...]` per level, level 0
+    first) and `levels` (the same levels in %).
 
 
     Contract: https://github.com/CZYK-Solutions/heater-control/blob/main/docs/contract.md
@@ -27,13 +30,17 @@ blueprint:
           multiple: true
     plan:
       name: Level plan
-      description: Sensor with the attribute `stages` (see above).
+      description: >-
+        The sensor of the "Heater levels" blueprint, or your own sensor with the attribute
+        `stages`.
       selector:
         entity:
           domain: sensor
     max_power:
       name: Maximum power
-      description: "Contract: `sensor.{heater}_max_power`, with the attribute `levels` in %."
+      description: >-
+        The same sensor as the level plan when you use the "Heater levels" blueprint. Contract:
+        `sensor.{heater}_max_power`, with the attribute `levels` in %.
       selector:
         entity:
           domain: sensor

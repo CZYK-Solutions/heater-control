@@ -13,17 +13,23 @@ generic and leaves only the last step, how this heater delivers power, to a driv
 
 ## How it fits together
 
-```text
-thermostat and presets      target in °C, presence picks the preset, Automatic or Manual
-        |
-controller                  turns the target into a power request, 0 to 100 %,
-        |                   or passes the target on to a heater that regulates itself
-contract                    turn on, turn off, set power (%), set temperature (°C)
-        |
-driver                      nearest level, alternating between two levels, or stepless
-        |
-heater                      a diesel heater, electric heaters on plugs, a boiler, ...
+```mermaid
+flowchart TD
+  T["Thermostat and presets<br/>target in °C, Automatic or Manual"]
+  T --> PC["Power controller<br/>turns the target into a power request"]
+  T --> SC["Setpoint controller<br/>passes the target on"]
+  PC -- "contract: on, off, set power 0-100 %" --> D["Driver<br/>nearest level, alternating, or stepless"]
+  SC -- "contract: set temperature °C" --> D
+  D --> H["Heater<br/>a diesel heater, heaters on plugs, a boiler"]
+  D -. "reports: max power, power now,<br/>running, fault" .-> PC
+
+  classDef generic fill:#e8f1fb,stroke:#4a7fb5,color:#1d3557
+  classDef driver fill:#fff4d6,stroke:#c9962b,color:#5c4400
+  class T,PC,SC generic
+  class D,H driver
 ```
+
+Blue is this repository, yellow is one heater.
 
 - **The controller asks for a percentage.** Percentages always work, whatever the heater.
 - **The driver decides how to deliver it.** A heater with levels picks the nearest one, or
@@ -61,6 +67,14 @@ names no brand.
 
 - [esphome-diesel-heater-climate](https://github.com/CZYK-Solutions/esphome-diesel-heater-climate):
   a Vevor diesel heater with this thermostat, on top of the BLE driver below.
+
+```mermaid
+flowchart LR
+  you["Your ESPHome config<br/>board, wifi, room sensor"] -->|package| impl["esphome-diesel-heater-climate<br/>the implementation"]
+  impl -->|package| hc["heater-control<br/>thermostat, contract, alternating"]
+  impl -->|package| drv["esphome-vevor-diesel-heater-ble<br/>the driver"]
+  drv -->|BLE| heater(["Vevor diesel heater"])
+```
 
 ## Related
 

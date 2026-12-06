@@ -14,6 +14,21 @@ heater. Neither side looks past the line.
 - A driver **may offer more**: its own temperature control, a burner temperature, a fuel
   counter.
 
+```mermaid
+sequenceDiagram
+  participant C as Controller
+  participant D as Driver
+  participant H as Heater
+  C->>D: turn on
+  C->>D: set power 34 %
+  D->>H: level 3 (nearest), or levels 4 and 3 (alternating)
+  D-->>C: max power, power now, running, fault
+  C->>D: set power 34 % (again, a few seconds later)
+  Note over D: no change, nothing sent
+  C->>D: turn off
+  D->>H: stop, with its own shutdown routine
+```
+
 ## Where the target goes
 
 A target temperature and a power request are two different things, at two different places:
@@ -135,7 +150,23 @@ think in levels; it does not have to.
 ## Several heaters as one
 
 A group of heaters is one heater to the controller. Two electric heaters of 720 W and
-1110 W are a heater of 1830 W with the levels 0, 39, 61 and 100 %. The driver owns the
+1110 W are a heater of 1830 W with the levels 0, 39, 61 and 100 %.
+
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      plotColorPalette: "#e0a93a"
+---
+xychart-beta
+  title "Two heaters as one: four levels"
+  x-axis ["off", "720 W on", "1110 W on", "both on"]
+  y-axis "% of 1830 W" 0 --> 100
+  bar [0, 39, 61, 100]
+```
+
+ The driver owns the
 order: which heater is the first level, and that the new one goes on before the old one
 goes off when both fit under the limit.
 

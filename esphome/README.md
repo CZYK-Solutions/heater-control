@@ -80,6 +80,23 @@ levels. Asked for 34 % on levels 0, 10 ... 100, it runs 40 % for part of each pe
 for the rest, higher level first, so the average is 34 %. It calls the driver's
 `heater_set_power` with exactly one level at a time, and only on a change.
 
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      plotColorPalette: "#e0a93a, #1d3557"
+---
+xychart-beta
+  title "Asked for 34 %, then 37 % (period 10 min)"
+  x-axis "minute" [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+  y-axis "power (%)" 0 --> 50
+  bar [40, 40, 40, 40, 30, 30, 30, 30, 30, 30, 40, 40, 40, 40, 40, 40, 40, 30, 30, 30]
+  line [34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 37, 37, 37, 37, 37, 37, 37, 37, 37, 37]
+```
+
+The bars are the level the driver gets, the line is the request.
+
 It needs the driver's levels in the global `heater_levels` (see the
 [contract](../docs/contract.md)). A stepless driver states `{0, 100}`; then the request is passed on as it is.
 
@@ -92,6 +109,19 @@ controller that wants it sooner (the room drops fast, a fan speeds up) calls
 `heater_alternating_restart`. A limit works straight away: no level above it, also halfway
 through a period. A controller that calls `heater_alternate` every few seconds sets the pace;
 otherwise the package ticks every 5 s by itself.
+
+```mermaid
+flowchart LR
+  req["heater_alternate(34)"] --> run{"Period<br/>running?"}
+  run -- "no, ended,<br/>or restart called" --> split["New period:<br/>40 % for 4 min,<br/>then 30 % for 6 min"]
+  run -- yes --> keep["Keep the split"]
+  split --> lim{"Level above<br/>the limit?"}
+  keep --> lim
+  lim -- yes --> low["Highest level at<br/>or below the limit"]
+  lim -- no --> now["Level for<br/>this moment"]
+  low --> set["heater_set_power(level)<br/>only on a change"]
+  now --> set
+```
 
 | Id | What |
 | --- | --- |

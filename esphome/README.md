@@ -1,83 +1,80 @@
 # ESPHome layer
 
-For a heater with its own ESP. The thermostat and the controller run on the device, so the
-heater keeps regulating when Home Assistant or wifi is down.
+For a heater with its own ESP. The thermostat runs on the device, so the heater keeps
+regulating when Home Assistant or wifi is down.
 
-> [!WARNING]
-> Version 0. These files moved here unchanged from two private repositories and still carry
-> names from the Vevor diesel heater they were built for. Making them generic is the next
-> step; ids and entity names stay the same until then.
+`thermostat.yaml` is a package, not a device. It knows nothing about a specific heater: a
+driver brings the heater, your own config brings the board and wifi.
 
-## What is here
+## What is in the package
 
-| Path | What |
+| Id | What |
 | --- | --- |
-| `thermostat.yaml` | A complete device config: the driver, a `thermostat` climate entity (`heater_thermostat`) and the control loop `run_heat_control`. By default the heater regulates itself on the target temperature (`algorithm_vevor`). |
-| `thermostat/` | The parts of the thermostat: the climate entity, the default algorithm and the driver entities that the thermostat hides. |
-| `algorithms/algorithms.yaml` | Optional, on top of the thermostat: a `Heater Algorithm` select with eight controllers that turn the target into a power request, a thermal guard on the burner temperature and manual control. |
-| `algorithms/` | The controllers, described in [algorithms/README.md](algorithms/README.md). |
+| `heater_thermostat` | a `thermostat` climate entity: target, deadband, minimum run and off times |
+| `run_heat_control` | the control loop, called when the thermostat starts heating and when the target changes |
+| `heater_setpoint_control` | the setpoint controller: passes the target to the heater, which regulates itself |
+| `heater_fallback_temperature` | port for the heater's own room sensor, used when the main sensor drops out |
+
+## What a driver brings
+
+The scripts of the [contract](../docs/contract.md):
+
+| Script | Used for |
+| --- | --- |
+| `heater_turn_off` | the thermostat is satisfied or switched off |
+| `heater_set_temperature(temperature: float)` | the setpoint controller; only sends on a change |
+| `heater_set_power(percentage: int)` | a power controller |
+
+A driver that has no use for one of them still defines it, empty.
 
 ## Use
 
-The thermostat alone:
-
 ```yaml
 substitutions:
-  name: heater-climate
-  friendly_name: Heater Climate
-  mac_address: "AA:BB:CC:DD:EE:FF"   # BLE address of the heater
+  sensor: my_room_temperature   # id of your room sensor
+  heat_overrun: "1.5"
+  heat_deadband: "0.5"
 
 packages:
-  heater:
+  driver: !include my-heater-driver.yaml
+  thermostat:
     url: https://github.com/CZYK-Solutions/heater-control
     files: [esphome/thermostat.yaml]
     ref: main
 
-logger:
-api:
-ota:
-wifi:
-captive_portal:
+sensor:
+  # Optional: the heater's own room sensor as fallback.
+  - id: !extend heater_fallback_temperature
+    lambda: return id(my_heater_room_temperature).state;
 ```
 
-With the algorithms, add the second file after the first:
+Without `sensor` the thermostat regulates on `heater_fallback_temperature`.
+
+## Two kinds of controller
+
+- **Setpoint controller**, in this package. The heater gets the target in °C and does the
+  rest. This is all a modulating boiler, a heat pump or a heater with its own thermostat
+  needs: a thin driver that fills in `heater_set_temperature`.
+- **Power controller**, a second package. It sets `heater_setpoint_control_enabled` to
+  `false`, extends `run_heat_control`, and calls `heater_set_power` with a percentage. It can
+  still hand over to the heater with `heater_setpoint_control`.
 
 ```yaml
-substitutions:
-  sensor: my_room_temperature   # id of your own room sensor; default is the heater's own
-  heat_overrun: "1.5"
-  heat_deadband: "0.2"
+globals:
+  - id: !extend heater_setpoint_control_enabled
+    initial_value: 'false'
 
-packages:
-  heater:
-    url: https://github.com/CZYK-Solutions/heater-control
-    files:
-      - esphome/thermostat.yaml
-      - esphome/algorithms/algorithms.yaml
-    ref: main
+script:
+  - id: !extend run_heat_control
+    then:
+      - lambda: |-
+          if (id(heater_thermostat).action != climate::CLIMATE_ACTION_HEATING) return;
+          float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
+          id(heater_set_power).execute((int) clamp(error * 50.0f, 10.0f, 100.0f));
 ```
 
-While this repository is private, the package also needs `username` and `password` (a token
-that can read this repository).
+## Implementations
 
-## What the algorithms expect
-
-The algorithms talk to the heater through the contract in
-[docs/contract.md](../docs/contract.md): `heater_turn_off` and `heater_set_power(percentage)`.
-Today they also read these ids directly; they become optional capabilities in the next step:
-
-| Id | From | Used for |
-| --- | --- | --- |
-| `heater_thermostat`, `climate_error`, `algorithm_vevor` | `thermostat.yaml` | target, error, the heater's own regulation |
-| `heater_burner_state`, `heater_burner_status`, `heater_speed` | the driver | knowing the burner runs and on which level |
-| `heater_burner_temperature` | the driver | the thermal guard |
-| `fan_control`, `fan_min_speed` | a roof fan package, such as [esphome-maxxfan-ir](https://github.com/CZYK-Solutions/esphome-maxxfan-ir) | feed-forward for the extra cooling of a running fan (v2.3) |
-
-A config without a fan package does not validate with the algorithms yet.
-
-## Driver
-
-`thermostat.yaml` pulls in
-[esphome-vevor-diesel-heater-ble](https://github.com/CZYK-Solutions/esphome-vevor-diesel-heater-ble),
-the driver for a Vevor diesel heater over BLE. Read its README first: hardware, the BLE
-address and the disclaimer.
+| Heater | Repository |
+| --- | --- |
+| Vevor diesel heater over BLE | [esphome-diesel-heater-climate](https://github.com/CZYK-Solutions/esphome-diesel-heater-climate): this thermostat on top of the [BLE driver](https://github.com/CZYK-Solutions/esphome-vevor-diesel-heater-ble) |

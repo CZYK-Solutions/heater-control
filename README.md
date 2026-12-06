@@ -3,8 +3,8 @@
 One control layer for any heater, in ESPHome and Home Assistant.
 
 > [!WARNING]
-> Version 0, under construction. Today this repository holds the contract and the ESPHome layer; the Home
-> Assistant layer moves in step by step. Names can still change.
+> Version 0, under construction. Today this repository holds the contract and the ESPHome
+> thermostat; the Home Assistant layer moves in step by step. Names can still change.
 
 A diesel heater with ten power levels and two electric heaters on smart plugs look different,
 but they ask for the same things: a thermostat people understand, a controller that reaches
@@ -16,18 +16,21 @@ generic and leaves only the last step, how this heater delivers power, to a driv
 ```text
 thermostat and presets      target in °C, presence picks the preset, Automatic or Manual
         |
-controller                  turns the target into a power request, 0 to 100 %
-        |
-contract                    turn on, turn off, set power (%)
+controller                  turns the target into a power request, 0 to 100 %,
+        |                   or passes the target on to a heater that regulates itself
+contract                    turn on, turn off, set power (%), set temperature (°C)
         |
 driver                      nearest level, alternating between two levels, or stepless
         |
-heater                      a diesel heater, electric heaters on plugs, ...
+heater                      a diesel heater, electric heaters on plugs, a boiler, ...
 ```
 
 - **The controller asks for a percentage.** Percentages always work, whatever the heater.
 - **The driver decides how to deliver it.** A heater with levels picks the nearest one, or
   alternates between two neighbours over a period. A stepless heater just follows.
+- **A heater that regulates itself gets the target.** A modulating boiler or a heat pump
+  needs only a thin driver that passes the setpoint on; thermostat, presets and manual stay
+  the same.
 - **The driver reports back** its maximum power and what it delivers now, so the controller
   and the heat loss model work with real numbers.
 
@@ -47,10 +50,17 @@ The two share the contract and the ideas, not the code.
 | Folder | What | Status |
 | --- | --- | --- |
 | `docs/` | the contract, the controller ideas, the safety list | contract: draft |
-| [`esphome/`](esphome/README.md) | thermostat, algorithms, thermal guard, manual control | moved in unchanged; generic names next |
+| [`esphome/`](esphome/README.md) | the thermostat as a package, with the setpoint controller | version 0 |
 | `homeassistant/` | blueprints, template macros, packages | planned |
-| `drivers/` | how each kind of heater meets the contract | planned |
-| `setups/` | complete examples: a diesel heater on an ESP, two electric heaters | planned |
+| `setups/` | complete examples | planned |
+
+## Implementations
+
+A driver and an implementation live in their own repository, per heater. This repository
+names no brand.
+
+- [esphome-diesel-heater-climate](https://github.com/CZYK-Solutions/esphome-diesel-heater-climate):
+  a Vevor diesel heater with this thermostat, on top of the BLE driver below.
 
 ## Related
 

@@ -27,6 +27,16 @@ The thermostat holds the target, the presets and on or off. The controller compa
 target with the room temperature, its slope and the heat loss, and turns that into a
 percentage. The heater never needs to know the target.
 
+There are two kinds of controller, and they share everything above them:
+
+| Controller | Sends | For |
+| --- | --- | --- |
+| power controller | a power request in % | a heater that only knows levels or power |
+| setpoint controller | the target in °C | a heater that regulates itself: a modulating boiler, a heat pump, a heater with its own thermostat |
+
+The setpoint controller is the thinnest one there is: it passes the target on. Its driver
+only has to accept a temperature.
+
 ## What the controller asks
 
 | Request | Meaning |
@@ -39,8 +49,17 @@ percentage. The heater never needs to know the target.
 means the lowest the driver can hold; off is a separate request, because many heaters have a
 start and stop routine that should not run on every small change.
 
-In ESPHome these are the scripts `heater_turn_on`, `heater_turn_off` and
-`heater_set_power(percentage)`.
+The setpoint controller asks one thing more:
+
+| Request | Meaning |
+| --- | --- |
+| set temperature, in °C | the heater heats to this target by itself, and switches on if needed |
+
+The controller may repeat a request every few seconds. The driver only sends it to the
+heater when it changed.
+
+In ESPHome these are the scripts `heater_turn_on`, `heater_turn_off`,
+`heater_set_power(percentage)` and `heater_set_temperature(temperature)`.
 
 ## How the driver delivers it
 
@@ -91,13 +110,13 @@ A driver says which of these it has; the generic layer works without them.
 
 | Capability | What it adds |
 | --- | --- |
-| own temperature control | the heater takes a target in °C and regulates itself; the controller is skipped. In ESPHome: `heater_set_temperature(temperature)` |
+| own temperature control | the heater takes a target in °C and regulates itself, so the setpoint controller can drive it. In ESPHome: `heater_set_temperature(temperature)` |
 | burner or element temperature | a thermal guard that lowers the power before the heater trips |
 | fuel counter | consumption, a tank estimate, cost |
 | power measurement | the real power per heater, learned instead of typed in |
 
 A boiler or heat pump that reaches a setpoint by itself is the first row taken to its end:
-it gets a target, not a percentage, and needs no controller from this repository.
+its driver has only that capability, and the setpoint controller is all it needs.
 
 ## Manual
 

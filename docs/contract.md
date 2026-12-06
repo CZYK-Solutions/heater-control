@@ -1,0 +1,113 @@
+# The heater contract
+
+Status: draft, version 0.
+
+The contract is the line between the generic layer and one heater. Above it are the
+thermostat, the controller and the safety list. Below it is a driver that knows one kind of
+heater. Neither side looks past the line.
+
+## In short
+
+- The controller **asks**: on, off, and a power from 0 to 100 %.
+- The driver **decides how**: the nearest level, alternating between two levels, or stepless.
+- The driver **reports**: its maximum power, what it delivers now, and a fault.
+- A driver **may offer more**: its own temperature control, a burner temperature, a fuel
+  counter.
+
+## Where the target goes
+
+A target temperature and a power request are two different things, at two different places:
+
+| From | To | What |
+| --- | --- | --- |
+| thermostat | controller | a target in °C |
+| controller | driver | a power request in % |
+
+The thermostat holds the target, the presets and on or off. The controller compares the
+target with the room temperature, its slope and the heat loss, and turns that into a
+percentage. The heater never needs to know the target.
+
+## What the controller asks
+
+| Request | Meaning |
+| --- | --- |
+| turn on | the heater may heat; power follows |
+| turn off | the heater stops, including its own shutdown routine |
+| set power, 0 to 100 % | the share of the maximum power wanted from now on |
+
+100 % is everything the heater, or the group of heaters, can deliver. 0 % with the heater on
+means the lowest the driver can hold; off is a separate request, because many heaters have a
+start and stop routine that should not run on every small change.
+
+In ESPHome these are the scripts `heater_turn_on`, `heater_turn_off` and
+`heater_set_power(percentage)`.
+
+## How the driver delivers it
+
+The driver is free to choose, as long as the average over its period matches the request as
+well as the heater allows:
+
+- **Nearest level.** A heater with ten levels turns 34 % into level 3.
+- **Alternating.** Asked for 34 %, the driver runs level 4 for part of a period and level 3
+  for the rest, higher level first. This is what makes a heater with coarse levels hold a
+  temperature without slow swings.
+- **Stepless.** A heater that modulates just follows.
+
+Rules for every driver:
+
+- **A minimum time per level**, so relays and burners are spared. The controller may skip it
+  when switching off or shedding power.
+- **Only send a change.** A level that someone chose on the heater's own panel is not
+  overwritten until the request changes.
+- **Never above the request because of rounding** when the request comes from a power limit.
+
+## What the driver reports
+
+| Report | Unit | Used for |
+| --- | --- | --- |
+| maximum power | W | turning a percentage into watts: the heat loss model, a power limit |
+| delivered power now | % or W | the heat loss model, and to stop the controller from winding up when the heater is already at its highest level |
+| running | on or off | knowing a request was followed; a heater that warms up or cools down first |
+| fault | text or code | the safety list and a notification |
+
+A driver that cannot measure may estimate: the level it set times the power of that level.
+
+## Several heaters as one
+
+A group of heaters is one heater to the controller. Two electric heaters of 720 W and
+1110 W are a heater of 1830 W with the levels 0, 39, 61 and 100 %. The driver owns the
+order: which heater is the first level, and that the new one goes on before the old one
+goes off when both fit under the limit.
+
+## A power limit
+
+A power limit is a maximum percentage, set by something outside the controller: a shore
+power limit, an energy saving mode. The driver delivers at most that, straight away, without
+the minimum time per level.
+
+## Optional capabilities
+
+A driver says which of these it has; the generic layer works without them.
+
+| Capability | What it adds |
+| --- | --- |
+| own temperature control | the heater takes a target in °C and regulates itself; the controller is skipped. In ESPHome: `heater_set_temperature(temperature)` |
+| burner or element temperature | a thermal guard that lowers the power before the heater trips |
+| fuel counter | consumption, a tank estimate, cost |
+| power measurement | the real power per heater, learned instead of typed in |
+
+A boiler or heat pump that reaches a setpoint by itself is the first row taken to its end:
+it gets a target, not a percentage, and needs no controller from this repository.
+
+## Manual
+
+On Manual the generic layer sends nothing. The panel on the heater works, and what someone
+chose there stays. The safety list still applies; see the
+[manual first](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/manual-first.md)
+convention.
+
+## Open points
+
+- The exact names of the reports in ESPHome and in Home Assistant.
+- Whether alternating is a shared building block per runtime or part of every driver.
+- How a driver states its levels: a list of percentages, or a list of watts.

@@ -64,6 +64,8 @@ names no brand.
 
 ## Related
 
+- [Heater control: one layer for any heater](https://solutions.czyk.nl/projects/heater-control/): the story behind this
+  repository, on CZYK. Solutions.
 - [esphome-vevor-diesel-heater-ble](https://github.com/CZYK-Solutions/esphome-vevor-diesel-heater-ble):
   the driver for a Vevor diesel heater over BLE.
 - [Home Assistant Playbook, Heating](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/patterns/heating.md):

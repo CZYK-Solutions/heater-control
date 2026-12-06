@@ -73,6 +73,47 @@ script:
           id(heater_set_power).execute((int) clamp(error * 50.0f, 10.0f, 100.0f));
 ```
 
+## Alternating between two levels
+
+`alternating.yaml` is a second package, for a power controller on a heater with coarse
+levels. Asked for 34 % on levels 0, 10 ... 100, it runs 40 % for part of each period and 30 %
+for the rest, higher level first, so the average is 34 %. It calls the driver's
+`heater_set_power` with exactly one level at a time, and only on a change.
+
+It needs the driver's levels in the global `heater_levels` (see the
+[contract](../docs/contract.md)).
+
+| Id | What |
+| --- | --- |
+| `heater_alternate(percentage: float)` | start or change the request; safe to call every tick |
+| `heater_alternating_stop` | stop; call it before `heater_turn_off` or before calling `heater_set_power` yourself |
+
+| Substitution | Default | What |
+| --- | --- | --- |
+| `alternating_period_seconds` | `600` | one period: the high level, then the low level |
+| `alternating_min_seconds` | `60` | a shorter part is not run, the heater stays on one level |
+| `alternating_allow_off` | `false` | `true` alternates with off below the lowest level (an electric heater on a relay); keep `false` for a heater that should not start often, such as a diesel heater |
+
+```yaml
+packages:
+  driver: !include my-heater-driver.yaml
+  thermostat:
+    url: https://github.com/CZYK-Solutions/heater-control
+    files: [esphome/thermostat.yaml, esphome/alternating.yaml]
+    ref: main
+
+script:
+  - id: !extend run_heat_control
+    then:
+      - lambda: |-
+          if (id(heater_thermostat).action != climate::CLIMATE_ACTION_HEATING) {
+            id(heater_alternating_stop).execute();
+            return;
+          }
+          float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
+          id(heater_alternate).execute(clamp(error * 50.0f, 10.0f, 100.0f));
+```
+
 ## Implementations
 
 | Heater | Repository |

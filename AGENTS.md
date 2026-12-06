@@ -67,4 +67,6 @@ may not know why power is asked.
   `heater_levels` (`std::vector<float>`), in Home Assistant the attribute `levels`.
 - 2026-12-06: in ESPHome a driver defines every report id (`heater_max_power`, `heater_power`,
   `heater_level`, `heater_running`, `heater_fault`); what it cannot give stays unknown.
+- 2026-12-06: alternating (PWM) is a shared building block per runtime, not part of every
+  driver: in Home Assistant the driver blueprint, in ESPHome the package `alternating.yaml`.
 - 2026-12-06: licence MIT, the same as the driver and the playbook.

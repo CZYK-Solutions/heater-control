@@ -72,6 +72,13 @@ well as the heater allows:
   temperature without slow swings.
 - **Stepless.** A heater that modulates just follows.
 
+Alternating is a shared building block per runtime, so a driver only needs to give one level:
+
+- **Home Assistant**: the driver blueprint, with delivery `alternating`.
+- **ESPHome**: the package `esphome/alternating.yaml`. The controller calls
+  `heater_alternate(percentage)` instead of `heater_set_power`; the package hands the driver
+  exactly one of its levels at a time, so a driver that gives the nearest level is enough.
+
 Rules for every driver:
 
 - **A minimum time per level**, so relays and burners are spared. The controller may skip it
@@ -199,4 +206,4 @@ power count as one level.
 
 ## Open points
 
-- Whether alternating is a shared building block per runtime or part of every driver.
+None right now.

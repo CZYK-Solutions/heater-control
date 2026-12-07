@@ -30,6 +30,8 @@ may not know why power is asked.
 
 - Every change through a pull request, never straight to `main`.
 - One subject per pull request.
+- Label every issue and pull request: one type and the layers it touches
+  ([.github/CONTRIBUTING.md](.github/CONTRIBUTING.md#labels)).
 - Flashing devices and releasing Home Assistant is done by the owner, not by an agent.
 
 ## Boundaries

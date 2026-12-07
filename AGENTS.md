@@ -73,3 +73,6 @@ may not know why power is asked.
   algorithms first; once one has proven itself there, it may move here as a generic part, as
   alternating (PWM) did.
 - 2026-12-06: licence MIT, the same as the driver and the playbook.
+- 2026-12-07: a simple public power controller (PI) in `esphome/power_controller.yaml`, so the
+  open chain runs a heater on power from your own sensor without a private repository. It is
+  meant to be extended (`heater_power_adjust`) or replaced by your own controller.

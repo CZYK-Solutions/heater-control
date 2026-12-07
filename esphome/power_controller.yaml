@@ -1,0 +1,112 @@
+# Power controller for one heater, as an ESPHome package.
+#
+# Turns the thermostat's error (target minus room) into a power request in %,
+# with a proportional and an integral part (PI), and hands it to alternating,
+# which splits it over the heater's levels. Use it with thermostat.yaml and
+# alternating.yaml; the driver below needs heater_set_power and heater_levels.
+#
+# Why: a heater that regulates itself only sees its own sensor and its own
+# range. With this package the heater runs on power, so it follows your room
+# sensor, and the thermostat can hold targets the heater itself refuses (a
+# frost guard at 2 °C on a heater whose own minimum is 8 °C).
+#
+# Extend it: every tick the request lands in the global heater_power_request,
+# then the script heater_power_adjust runs, then the request goes out. Add your
+# own steps to heater_power_adjust with !extend (a boost, a fan feed-forward,
+# a guard) and change heater_power_request there. Or leave this package out
+# and write your own controller; see README.md in this folder.
+
+substitutions:
+  # % of power per °C below target.
+  power_kp: "20"
+  # % of power added per minute, per °C below target.
+  power_ki: "1"
+  # The request never goes below this % while heating. 0 lets alternating
+  # pick its lowest level.
+  power_min: "0"
+  # How often the controller runs.
+  power_interval: 5s
+
+globals:
+  # The thermostat stops passing the target on: this package drives the heater.
+  - id: !extend heater_setpoint_control_enabled
+    initial_value: 'false'
+  # The request of this tick in %, before it goes out. NAN: not heating.
+  - id: heater_power_request
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  # The integral part in %.
+  - id: heater_power_integral
+    type: float
+    restore_value: no
+    initial_value: '0'
+  # Time of the last tick (ms), for the integral.
+  - id: heater_power_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+script:
+  # Port: your own steps between the PI result and the heater. Read and change
+  # id(heater_power_request) here. Empty by default.
+  - id: heater_power_adjust
+    then:
+      - lambda: |-
+          return;
+
+  - id: !extend run_heat_control
+    then:
+      - lambda: |-
+          const bool heating = id(heater_thermostat).mode == climate::CLIMATE_MODE_HEAT &&
+                               id(heater_thermostat).action == climate::CLIMATE_ACTION_HEATING;
+          const float current = id(heater_thermostat).current_temperature;
+          if (!heating || isnan(current)) {
+            if (!isnan(id(heater_power_request))) {
+              ESP_LOGI("Power", "Not heating: stop");
+              id(heater_power_request) = NAN;
+              id(heater_alternating_stop).execute();
+            }
+            id(heater_power_integral) = 0;
+            id(heater_power_last_ms) = 0;
+            return;
+          }
+
+          const uint32_t now = millis();
+          const float minutes = id(heater_power_last_ms) == 0
+                                    ? 0.0f
+                                    : (now - id(heater_power_last_ms)) / 60000.0f;
+          id(heater_power_last_ms) = now;
+
+          const float error = id(heater_thermostat).target_temperature - current;
+          const float p = ${power_kp} * error;
+          float i = id(heater_power_integral) + ${power_ki} * error * minutes;
+          // Anti-windup: the integral alone never asks for less than 0 or more than 100 %.
+          i = clamp(i, 0.0f, 100.0f);
+          id(heater_power_integral) = i;
+
+          id(heater_power_request) = clamp(p + i, (float) ${power_min}, 100.0f);
+          ESP_LOGD("Power", "Error %.2f °C: P %.1f + I %.1f = %.1f%%", error, p, i, id(heater_power_request));
+
+      # Runs to the end at once: the port holds no delays.
+      - script.execute: heater_power_adjust
+      - lambda: |-
+          if (isnan(id(heater_power_request))) return;
+          id(heater_alternate).execute(clamp(id(heater_power_request), 0.0f, 100.0f));
+
+sensor:
+  - platform: template
+    id: heater_power_request_sensor
+    name: "Heater Power Request"
+    entity_category: diagnostic
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      return id(heater_power_request);
+    update_interval: 30s
+
+interval:
+  - interval: ${power_interval}
+    then:
+      - script.execute: run_heat_control

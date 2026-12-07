@@ -1,10 +1,16 @@
 """Reference PI step and test runner for tests/pi.yaml (see docs/algorithms/pi.md).
 
 Run: python3 tests/pi_reference.py
+     python3 tests/pi_reference.py --cpp build/pi_test   (also checks the C++ step)
+
+The C++ step is esphome/heater_pi.h, built with tests/pi_test.cpp:
+     g++ -std=c++17 -o build/pi_test tests/pi_test.cpp
 """
 
+import argparse
 import math
 import pathlib
+import subprocess
 import sys
 
 import yaml
@@ -22,29 +28,59 @@ def pi_step(integral, error, dt, active, kp, ki, minimum):
     return integral, clamp(kp * error + integral, minimum, 100.0)
 
 
+def run_reference(params, integral, steps):
+    results = []
+    for step in steps:
+        integral, request = pi_step(
+            integral, step["error"], step["dt"], step["active"],
+            params["kp"], params["ki"], params["min"],
+        )
+        results.append((integral, request))
+    return results
+
+
+def run_cpp(binary, params, integral, steps):
+    lines = [f"{params['kp']} {params['ki']} {params['min']} {integral}"]
+    lines += [f"{s['error']} {s['dt']} {1 if s['active'] else 0}" for s in steps]
+    out = subprocess.run([binary], input="\n".join(lines) + "\n", capture_output=True,
+                         text=True, check=True).stdout.split("\n")
+    results = []
+    for line in out[: len(steps)]:
+        i, r = line.split()
+        results.append((float(i), None if r.lower() in ("nan", "-nan") else float(r)))
+    return results
+
+
 def close(a, b):
     if a is None or b is None:
         return a is b
-    return abs(a - b) < 1e-6
+    return abs(a - b) < 1e-4
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cpp", help="compiled tests/pi_test.cpp, to check the C++ step too")
+    args = parser.parse_args()
+
     spec = yaml.safe_load(pathlib.Path(__file__).with_name("pi.yaml").read_text())
+    runners = {"reference": run_reference}
+    if args.cpp:
+        runners["C++"] = lambda p, i, s: run_cpp(args.cpp, p, i, s)
+
     failures = 0
-    for case in spec["cases"]:
-        params = {**spec["params"], **case.get("params", {})}
-        integral = float(case.get("integral", 0))
-        for n, step in enumerate(case["steps"], 1):
-            integral, request = pi_step(
-                integral, step["error"], step["dt"], step["active"],
-                params["kp"], params["ki"], params["min"],
-            )
-            if not (close(integral, step["integral"]) and close(request, step["request"])):
-                failures += 1
-                print(f"FAIL {case['name']} step {n}: integral {integral}, request {request}, "
-                      f"expected {step['integral']}, {step['request']}")
-    total = sum(len(c["steps"]) for c in spec["cases"])
-    print(f"{total - failures}/{total} steps pass")
+    for label, run in runners.items():
+        checked = 0
+        for case in spec["cases"]:
+            params = {**spec["params"], **case.get("params", {})}
+            results = run(params, float(case.get("integral", 0)), case["steps"])
+            for n, (step, (integral, request)) in enumerate(zip(case["steps"], results), 1):
+                checked += 1
+                if not (close(integral, step["integral"]) and close(request, step["request"])):
+                    failures += 1
+                    print(f"FAIL {label}: {case['name']} step {n}: integral {integral}, "
+                          f"request {request}, expected {step['integral']}, {step['request']}")
+        print(f"{label}: {checked} steps checked")
+    print("all pass" if not failures else f"{failures} failed")
     return 1 if failures else 0
 
 

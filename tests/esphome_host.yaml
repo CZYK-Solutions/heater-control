@@ -1,0 +1,34 @@
+# Builds the ESPHome packages for the host platform, with stub driver scripts,
+# so CI catches a package or a lambda that no longer compiles.
+# Run: esphome compile tests/esphome_host.yaml
+
+esphome:
+  name: heater-control-test
+
+host:
+
+logger:
+
+packages:
+  thermostat: !include ../esphome/thermostat.yaml
+  alternating: !include ../esphome/alternating.yaml
+  power: !include ../esphome/power_controller.yaml
+
+globals:
+  - id: heater_levels
+    type: std::vector<float>
+    initial_value: '{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}'
+
+script:
+  - id: heater_turn_on
+    then: []
+  - id: heater_turn_off
+    then: []
+  - id: heater_set_temperature
+    parameters:
+      temperature: float
+    then: []
+  - id: heater_set_power
+    parameters:
+      percentage: int
+    then: []

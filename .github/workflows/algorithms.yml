@@ -14,5 +14,18 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pyyaml
-      - name: PI reference
-        run: python3 tests/pi_reference.py
+      - name: Build the C++ step
+        run: mkdir -p build && g++ -std=c++17 -Wall -Werror -o build/pi_test tests/pi_test.cpp
+      - name: PI reference and C++ against tests/pi.yaml
+        run: python3 tests/pi_reference.py --cpp build/pi_test
+
+  esphome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install esphome
+      - name: Compile the packages for the host platform
+        run: esphome compile tests/esphome_host.yaml

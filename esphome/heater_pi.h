@@ -1,0 +1,31 @@
+// One step of the PI controller, see docs/algorithms/pi.md.
+//
+// Plain C++ without ESPHome, so tests/pi_test.cpp can run it against the
+// cases in tests/pi.yaml. power_controller.yaml includes it.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+namespace heater_control {
+
+struct PiStep {
+  float integral;  // The integral after this step, in %.
+  float request;   // The power request in %, or NAN for no request.
+};
+
+inline float pi_clamp(float value, float low, float high) {
+  return std::max(low, std::min(value, high));
+}
+
+// integral: before this step, in %. error: target minus room, in °C.
+// dt_minutes: since the previous step. active: false resets and asks nothing.
+inline PiStep pi_step(float integral, float error, float dt_minutes, bool active,
+                      float kp, float ki, float minimum) {
+  if (!active || std::isnan(error)) return {0.0f, NAN};
+  // Anti-windup: the integral alone never asks for less than 0 or more than 100 %.
+  integral = pi_clamp(integral + ki * error * dt_minutes, 0.0f, 100.0f);
+  return {integral, pi_clamp(kp * error + integral, minimum, 100.0f)};
+}
+
+}  // namespace heater_control

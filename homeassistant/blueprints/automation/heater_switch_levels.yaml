@@ -129,6 +129,7 @@ triggers:
     entity_id: !input switches
   - trigger: time_pattern
     minutes: "/1"
+    id: tick
   - trigger: homeassistant
     event: start
 
@@ -193,8 +194,25 @@ variables:
       {{ ns.hi if minute < on_minutes else ns.lo }}
     {% endif %}
   # Minimum time per level; off and lowering for the limit go straight away.
+  # Alternating changes level only on the minute. A new request between minutes (a controller
+  # that also reacts to the room temperature) keeps the level while it is still one of the two
+  # levels around the request; otherwise the split of the period could flip for a few seconds.
+  alternating_band: >
+    {% set req = states(request_percentage_id) | float(0) %}
+    {% set r = [req, levels[limit_level | int(0)]] | min %}
+    {% set ns = namespace(lo=0, lp=-1, hi=-1, hp=1000) %}
+    {% for p in levels[:top | int(0) + 1] %}
+      {% if p <= r + 0.001 and p > ns.lp %}{% set ns.lo = loop.index0 %}{% set ns.lp = p %}{% endif %}
+      {% if p >= r - 0.001 and p < ns.hp %}{% set ns.hi = loop.index0 %}{% set ns.hp = p %}{% endif %}
+    {% endfor %}
+    {{ [ns.lo, ns.hi] }}
+  alternating_hold: >
+    {{ delivery == 'alternating' and is_state(request_on_id, 'on')
+       and trigger is defined and trigger.platform == 'state'
+       and trigger.entity_id == request_percentage_id
+       and current | int(0) in alternating_band }}
   level: >
-    {% set asked = alternating_level if delivery == 'alternating' else request_level %}
+    {% set asked = current if alternating_hold else (alternating_level if delivery == 'alternating' else request_level) %}
     {% set want = [asked | int(0), limit_level | int(0)] | min %}
     {% set s = states[level_id] %}
     {% set age = (now() - s.last_changed).total_seconds() if s is not none else 100000 %}

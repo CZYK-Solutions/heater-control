@@ -1,0 +1,55 @@
+# Test cases for the PI controller, see docs/algorithms/pi.md.
+#
+# Each case runs its steps in order, starting from integral 0 unless it says
+# otherwise. Per step: error (°C, target minus room), dt (minutes since the
+# previous step), active, and what must come out: the integral after the step
+# and the request in %, or request null for "no request".
+#
+# Every implementation (the reference in tests/pi_reference.py, and later the
+# ESPHome and Home Assistant versions) must give these numbers.
+
+params:
+  kp: 20
+  ki: 1
+  min: 0
+
+cases:
+  - name: first step only acts on the error
+    steps:
+      - {error: 1.0, dt: 0, active: true, integral: 0, request: 20}
+
+  - name: integral grows with the error and the time
+    integral: 10
+    steps:
+      - {error: 0.5, dt: 1, active: true, integral: 10.5, request: 20.5}
+
+  - name: request caps at 100
+    steps:
+      - {error: 6.0, dt: 1, active: true, integral: 6, request: 100}
+
+  - name: integral never goes below 0
+    integral: 0.5
+    steps:
+      - {error: -1.0, dt: 1, active: true, integral: 0, request: 0}
+
+  - name: integral never goes above 100
+    integral: 99
+    steps:
+      - {error: 3.0, dt: 2, active: true, integral: 100, request: 100}
+
+  - name: not active resets the integral and asks nothing
+    integral: 40
+    steps:
+      - {error: 2.0, dt: 1, active: false, integral: 0, request: null}
+
+  - name: the integral keeps power on at zero error
+    steps:
+      - {error: 0.5, dt: 0, active: true, integral: 0, request: 10}
+      - {error: 0.5, dt: 1, active: true, integral: 0.5, request: 10.5}
+      - {error: 0.2, dt: 5, active: true, integral: 1.5, request: 5.5}
+      - {error: 0.0, dt: 5, active: true, integral: 1.5, request: 1.5}
+
+  - name: min keeps the request up while active
+    params: {min: 10}
+    steps:
+      - {error: -0.5, dt: 0, active: true, integral: 0, request: 10}

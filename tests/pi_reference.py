@@ -2,6 +2,7 @@
 
 Run: python3 tests/pi_reference.py
      python3 tests/pi_reference.py --cpp build/pi_test   (also checks the C++ step)
+     python3 tests/pi_reference.py --jinja                (also checks the Jinja macro)
 
 The C++ step is esphome/heater_pi.h, built with tests/pi_test.cpp:
      g++ -std=c++17 -o build/pi_test tests/pi_test.cpp
@@ -51,6 +52,28 @@ def run_cpp(binary, params, integral, steps):
     return results
 
 
+def run_jinja(params, integral, steps):
+    import json
+
+    import jinja2
+
+    folder = pathlib.Path(__file__).parent.parent / "homeassistant" / "custom_templates"
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(folder))
+    template = env.from_string(
+        "{% from 'heater_pi.jinja' import heater_pi_step %}"
+        "{{ heater_pi_step(integral, error, dt, active, kp, ki, minimum) }}"
+    )
+    results = []
+    for step in steps:
+        out = json.loads(template.render(
+            integral=integral, error=step["error"], dt=step["dt"], active=step["active"],
+            kp=params["kp"], ki=params["ki"], minimum=params["min"],
+        ))
+        integral = out["integral"]
+        results.append((integral, out["request"]))
+    return results
+
+
 def close(a, b):
     if a is None or b is None:
         return a is b
@@ -60,12 +83,16 @@ def close(a, b):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cpp", help="compiled tests/pi_test.cpp, to check the C++ step too")
+    parser.add_argument("--jinja", action="store_true",
+                        help="check homeassistant/custom_templates/heater_pi.jinja too")
     args = parser.parse_args()
 
     spec = yaml.safe_load(pathlib.Path(__file__).with_name("pi.yaml").read_text())
     runners = {"reference": run_reference}
     if args.cpp:
         runners["C++"] = lambda p, i, s: run_cpp(args.cpp, p, i, s)
+    if args.jinja:
+        runners["Jinja"] = run_jinja
 
     failures = 0
     for label, run in runners.items():

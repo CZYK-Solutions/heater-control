@@ -41,6 +41,16 @@ In a simulated room with heaters of 720 and 1110 W it warmed up from 12 to 19 °
 overshoot and then held 19 °C within 0.1 °C. Bring your own controller by leaving this one out
 and setting the two request helpers yourself.
 
+## Algorithms
+
+| File | What |
+| --- | --- |
+| [`heater_pi.jinja`](custom_templates/heater_pi.jinja) | one step of the [PI controller](../docs/algorithms/pi.md) as a macro, the same as the ESPHome version and checked against the same test cases |
+
+Copy it to `custom_templates/` in your configuration and call it from a template:
+`{% from 'heater_pi.jinja' import heater_pi_step %}`. Home Assistant loads new files there after
+a restart, or with the action `homeassistant.reload_custom_templates`.
+
 ## Blueprints
 
 | Blueprint | Kind | What |

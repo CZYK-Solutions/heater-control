@@ -54,7 +54,10 @@ With `kp` 20, `ki` 1 and `min` 0. These and more are the test cases in
 [`tests/pi.yaml`](../../tests/pi.yaml); [`tests/pi_reference.py`](../../tests/pi_reference.py)
 is a reference version of the step in Python that runs them, on every pull request.
 The ESPHome step is [`esphome/heater_pi.h`](../../esphome/heater_pi.h); the same check runs it
-against these cases, and CI also compiles the packages for the host platform.
+against these cases, and CI also compiles the packages for the host platform. The Home
+Assistant step is the macro `heater_pi_step` in
+[`homeassistant/custom_templates/heater_pi.jinja`](../../homeassistant/custom_templates/heater_pi.jinja),
+checked against the same cases.
 
 | # | `I` before | `e` (°C) | `dt` (min) | Active | `I` after | Request (%) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -69,5 +72,6 @@ against these cases, and CI also compiles the packages for the host platform.
 The controller in [`homeassistant/packages/heater.yaml`](../../homeassistant/packages/heater.yaml)
 is the same idea but does not yet follow this page: `kp` is 50, the integral only grows
 while the room is within 1 °C of the target, it steps once a minute and on a thermostat
-change, it has no `min`, and it counts as active whenever the thermostat is in Heat. Bringing
-both versions onto this page, with shared test cases, comes in later steps.
+change, it has no `min`, and it counts as active whenever the thermostat is in Heat. The macro
+above already follows this page; the package moves onto it in a later step, once the
+differences are settled.

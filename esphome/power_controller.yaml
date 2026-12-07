@@ -63,6 +63,13 @@ globals:
     type: float
     restore_value: no
     initial_value: '100'
+  # True: do nothing at all this tick, keep what runs (a moment of waiting,
+  # after a target change). Unlike NAN, alternating keeps its period. Reset
+  # to false every tick.
+  - id: heater_power_hold
+    type: bool
+    restore_value: no
+    initial_value: 'false'
   # The level last sent to the driver in %. -1: none.
   - id: heater_power_level
     type: float
@@ -82,16 +89,16 @@ globals:
 script:
   # Port: your own steps between the PI result and the heater. Runs every tick,
   # also when not heating (then the request is NAN). Read and change
-  # id(heater_power_request), id(heater_power_delivery) and
-  # id(heater_power_limit) here. Empty by default.
+  # id(heater_power_request), id(heater_power_delivery),
+  # id(heater_power_limit) and id(heater_power_hold) here. Empty by default.
   - id: heater_power_adjust
     then:
       - lambda: |-
           return;
 
   # Port: runs after the request went out, with id(heater_power_level) set to
-  # what the driver got this tick (-1: nothing). For sensors and logs. Empty by
-  # default.
+  # what the driver got this tick (-1: nothing; on a hold, the last level).
+  # For sensors and logs. Empty by default.
   - id: heater_power_delivered
     then:
       - lambda: |-
@@ -106,6 +113,7 @@ script:
           id(heater_power_heating) = heating && !isnan(current);
           id(heater_power_delivery) = 0;
           id(heater_power_limit) = 100.0f;
+          id(heater_power_hold) = false;
 
           if (!id(heater_power_heating) || !${power_builtin}) {
             id(heater_power_request) = NAN;
@@ -133,6 +141,7 @@ script:
       # Runs to the end at once: the port holds no delays.
       - script.execute: heater_power_adjust
       - lambda: |-
+          if (id(heater_power_hold)) return;
           const bool alternating = !isnan(id(heater_alternating_request));
           float request = id(heater_power_request);
 

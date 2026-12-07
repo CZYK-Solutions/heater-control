@@ -236,6 +236,7 @@ your algorithm can act on that too. Per tick it can set:
 | `heater_power_request` | PI result, or NAN | the power in %; NAN leaves the heater alone (manual mode, a start-up delay, your own off) |
 | `heater_power_delivery` | `0` | `0` alternating (split over two levels), `1` nearest (`heater_set_power` with the request, the driver picks its nearest level) |
 | `heater_power_limit` | `100` | at most this %, for both deliveries (a burner guard, a power budget) |
+| `heater_power_hold` | `false` | `true` does nothing at all this tick and keeps what runs, also the alternating period (a few seconds of waiting after a target change) |
 
 `heater_power_heating` says whether the thermostat heats. After the request went out,
 `heater_power_level` holds what the driver got (-1: nothing) and the script

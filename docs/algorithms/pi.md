@@ -6,7 +6,8 @@ that power is made (a level, alternating between two levels, a modulating burner
 
 This page describes the algorithm on its own, without sensors or entities, so the ESPHome
 and Home Assistant versions can be checked against the same description. The ESPHome version
-is [`esphome/power_controller.yaml`](../../esphome/power_controller.yaml); this page follows it.
+is [`esphome/heater_pi.h`](../../esphome/heater_pi.h), called by
+[`esphome/power_controller.yaml`](../../esphome/power_controller.yaml).
 
 ## One step
 
@@ -52,6 +53,8 @@ Heat, its action is Heating, and the room temperature is known.
 With `kp` 20, `ki` 1 and `min` 0. These and more are the test cases in
 [`tests/pi.yaml`](../../tests/pi.yaml); [`tests/pi_reference.py`](../../tests/pi_reference.py)
 is a reference version of the step in Python that runs them, on every pull request.
+The ESPHome step is [`esphome/heater_pi.h`](../../esphome/heater_pi.h); the same check runs it
+against these cases, and CI also compiles the packages for the host platform.
 
 | # | `I` before | `e` (°C) | `dt` (min) | Active | `I` after | Request (%) |
 | --- | --- | --- | --- | --- | --- | --- |

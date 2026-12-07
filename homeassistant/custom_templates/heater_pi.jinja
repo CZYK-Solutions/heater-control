@@ -1,0 +1,21 @@
+{#- One step of the PI controller, see docs/algorithms/pi.md.
+
+Copy this file to custom_templates/ in your configuration, then:
+
+  {% from 'heater_pi.jinja' import heater_pi_step %}
+  {% set step = heater_pi_step(integral, error, dt, active, kp, ki, minimum) | from_json %}
+
+integral: before this step, in %. error: target minus room, in °C.
+dt: minutes since the previous step. active: false resets and asks nothing.
+Returns JSON {"integral": …, "request": …}; request is null for no request.
+tests/pi_reference.py runs it against tests/pi.yaml. -#}
+{%- macro heater_pi_step(integral, error, dt, active, kp=20, ki=1, minimum=0) -%}
+  {%- set e = error | float(none) if error is not none else none -%}
+  {%- if not active or e is none or e != e -%}
+    {{ {"integral": 0, "request": none} | tojson }}
+  {%- else -%}
+    {#- Anti-windup: the integral alone never asks for less than 0 or more than 100 %. -#}
+    {%- set i = [[integral | float(0) + ki * e * dt, 0] | max, 100] | min -%}
+    {{ {"integral": i, "request": [[kp * e + i, minimum] | max, 100] | min} | tojson }}
+  {%- endif -%}
+{%- endmacro -%}

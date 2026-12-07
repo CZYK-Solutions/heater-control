@@ -13,11 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pyyaml
+      - run: pip install pyyaml jinja2
       - name: Build the C++ step
         run: mkdir -p build && g++ -std=c++17 -Wall -Werror -o build/pi_test tests/pi_test.cpp
-      - name: PI reference and C++ against tests/pi.yaml
-        run: python3 tests/pi_reference.py --cpp build/pi_test
+      - name: PI reference, C++ and Jinja against tests/pi.yaml
+        run: python3 tests/pi_reference.py --cpp build/pi_test --jinja
 
   esphome:
     runs-on: ubuntu-latest

@@ -18,6 +18,11 @@
 # also pick the delivery (alternating or nearest) and a limit, or set the
 # request to NAN to leave the heater alone. See README.md in this folder.
 
+esphome:
+  # The PI step itself, the same code the tests run.
+  includes:
+    - heater_pi.h
+
 substitutions:
   # % of power per °C below target.
   power_kp: "20"
@@ -128,15 +133,13 @@ script:
                                     : (now - id(heater_power_last_ms)) / 60000.0f;
           id(heater_power_last_ms) = now;
 
+          // One PI step, shared with the tests: heater_pi.h, docs/algorithms/pi.md.
           const float error = id(heater_thermostat).target_temperature - current;
-          const float p = ${power_kp} * error;
-          float i = id(heater_power_integral) + ${power_ki} * error * minutes;
-          // Anti-windup: the integral alone never asks for less than 0 or more than 100 %.
-          i = clamp(i, 0.0f, 100.0f);
-          id(heater_power_integral) = i;
-
-          id(heater_power_request) = clamp(p + i, (float) ${power_min}, 100.0f);
-          ESP_LOGD("Power", "Error %.2f °C: P %.1f + I %.1f = %.1f%%", error, p, i, id(heater_power_request));
+          const auto step = heater_control::pi_step(id(heater_power_integral), error, minutes, true,
+                                                    ${power_kp}, ${power_ki}, ${power_min});
+          id(heater_power_integral) = step.integral;
+          id(heater_power_request) = step.request;
+          ESP_LOGD("Power", "Error %.2f °C: I %.1f, request %.1f%%", error, step.integral, step.request);
 
       # Runs to the end at once: the port holds no delays.
       - script.execute: heater_power_adjust

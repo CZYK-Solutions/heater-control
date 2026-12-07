@@ -76,3 +76,7 @@ may not know why power is asked.
 - 2026-12-07: a simple public power controller (PI) in `esphome/power_controller.yaml`, so the
   open chain runs a heater on power from your own sensor without a private repository. It is
   meant to be extended (`heater_power_adjust`) or replaced by your own controller.
+- 2026-12-07: the power controller is the one owner of the tick in ESPHome. Your own algorithm
+  plugs in through `heater_power_adjust` (with `power_builtin: "false"`) and sets the request,
+  the delivery (alternating or nearest) and a limit per tick; it never extends
+  `run_heat_control` next to it or runs an interval of its own.

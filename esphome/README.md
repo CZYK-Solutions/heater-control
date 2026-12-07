@@ -176,11 +176,16 @@ What it adds over letting the heater regulate itself:
 
 ```mermaid
 flowchart TD
-  t["Thermostat<br/>heating?"] -- no --> stop["heater_alternating_stop"]
-  t -- yes --> pi["PI: Kp × error<br/>+ integral"]
+  t["Every 5 s:<br/>heating?"] -- yes --> pi["PI: Kp × error<br/>+ integral"]
+  t -- no --> nan["request = NAN"]
   pi --> adj["heater_power_adjust<br/>(your own steps)"]
-  adj --> alt["heater_alternate(%)"]
-  alt --> drv["Driver:<br/>heater_set_power(level)"]
+  nan --> adj
+  adj --> q{"request<br/>NAN?"}
+  q -- yes --> stop["leave the heater:<br/>alternating stops"]
+  q -- "no, alternating" --> alt["heater_alternate(%)"]
+  q -- "no, nearest" --> near["heater_set_power(%)"]
+  alt --> drv["Driver"]
+  near --> drv
 ```
 
 | Substitution | Default | What |
@@ -189,6 +194,8 @@ flowchart TD
 | `power_ki` | `1` | % added per minute, per °C below target |
 | `power_min` | `0` | the request never goes below this while heating; 0 lets alternating pick the lowest level |
 | `power_interval` | `5s` | how often the controller runs |
+| `power_builtin` | `true` | `false` skips the PI: your own algorithm fills the request |
+| `power_resend` | `true` | send the level every tick, not only on a change, so a missed command or a heater that stopped by itself gets it again |
 
 ```yaml
 substitutions:
@@ -211,14 +218,49 @@ script:
   - id: !extend heater_power_adjust
     then:
       - lambda: |-
+          if (!id(heater_power_heating)) return;
           // Far below target: full power.
           float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
           if (error > 3.0f) id(heater_power_request) = 100.0f;
 ```
 
-Or leave this package out and write your own controller on `run_heat_control`, as in the
-example under alternating above. The diagnostic sensor `Heater Power Request` shows what the
-controller asks.
+### Your own algorithm
+
+With `power_builtin: "false"` the PI is skipped and your algorithm fills the request in
+`heater_power_adjust`. The package keeps the rest: one tick, the limit, and getting the
+request to the heater. The port runs every tick, also when the thermostat does not heat, so
+your algorithm can act on that too. Per tick it can set:
+
+| Global | Default each tick | What |
+| --- | --- | --- |
+| `heater_power_request` | PI result, or NAN | the power in %; NAN leaves the heater alone (manual mode, a start-up delay, your own off) |
+| `heater_power_delivery` | `0` | `0` alternating (split over two levels), `1` nearest (`heater_set_power` with the request, the driver picks its nearest level) |
+| `heater_power_limit` | `100` | at most this %, for both deliveries (a burner guard, a power budget) |
+
+`heater_power_heating` says whether the thermostat heats. After the request went out,
+`heater_power_level` holds what the driver got (-1: nothing) and the script
+`heater_power_delivered` runs, for your own sensors and logs. Switching to nearest or to NAN
+stops alternating by itself.
+
+```yaml
+substitutions:
+  power_builtin: "false"
+
+script:
+  - id: !extend heater_power_adjust
+    then:
+      - lambda: |-
+          if (!id(heater_power_heating)) return;
+          float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
+          id(heater_power_request) = clamp(30.0f + 25.0f * error, 10.0f, 100.0f);
+          id(heater_power_delivery) = 1;  // nearest
+          id(heater_power_limit) = id(my_burner_limit);
+```
+
+Do not extend `run_heat_control` next to this package and do not add an interval of your
+own: then two controllers send power. Or leave this package out and write your own controller
+on `run_heat_control`, as in the example under alternating above. The diagnostic sensor
+`Heater Power Request` shows what the controller asks.
 
 ## Implementations
 

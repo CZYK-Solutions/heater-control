@@ -59,6 +59,7 @@ Without `sensor` the thermostat regulates on `heater_fallback_temperature`.
 - **Power controller**, a second package. It sets `heater_setpoint_control_enabled` to
   `false`, extends `run_heat_control`, and calls `heater_set_power` with a percentage. It can
   still hand over to the heater with `heater_setpoint_control`.
+  `power_controller.yaml` is a ready one; see [Power controller](#power-controller).
 
 ```yaml
 globals:
@@ -156,6 +157,68 @@ script:
           float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
           id(heater_alternate).execute(clamp(error * 50.0f, 10.0f, 100.0f));
 ```
+
+## Power controller
+
+`power_controller.yaml` is a ready power controller: it turns the error (target minus room)
+into a power request with a proportional and an integral part (PI), and hands it to
+alternating. Include it together with `alternating.yaml`. It switches the setpoint controller
+off and runs every 5 s.
+
+What it adds over letting the heater regulate itself:
+
+- **Your own room sensor.** The heater runs on power, so it follows the `sensor` you give the
+  thermostat, not the sensor inside the heater.
+- **A wider range.** The thermostat can hold targets the heater itself refuses. A heater with
+  a minimum of 8 °C can keep a space at 2 °C as a frost guard, which saves energy (diesel, or power for an electric heater).
+- **No error left over.** The integral part keeps adding power while the room stays below
+  target, where a heater with only a proportional rule settles too low.
+
+```mermaid
+flowchart TD
+  t["Thermostat<br/>heating?"] -- no --> stop["heater_alternating_stop"]
+  t -- yes --> pi["PI: Kp × error<br/>+ integral"]
+  pi --> adj["heater_power_adjust<br/>(your own steps)"]
+  adj --> alt["heater_alternate(%)"]
+  alt --> drv["Driver:<br/>heater_set_power(level)"]
+```
+
+| Substitution | Default | What |
+| --- | --- | --- |
+| `power_kp` | `20` | % of power per °C below target |
+| `power_ki` | `1` | % added per minute, per °C below target |
+| `power_min` | `0` | the request never goes below this while heating; 0 lets alternating pick the lowest level |
+| `power_interval` | `5s` | how often the controller runs |
+
+```yaml
+substitutions:
+  sensor: my_room_temperature
+
+packages:
+  driver: !include my-heater-driver.yaml
+  heater-control:
+    url: https://github.com/CZYK-Solutions/heater-control
+    files: [esphome/thermostat.yaml, esphome/alternating.yaml, esphome/power_controller.yaml]
+    ref: main
+```
+
+It is deliberately simple. Extend it with your own steps: every tick the request lands in the
+global `heater_power_request` (%), then the script `heater_power_adjust` runs, then the
+request goes out. A step of your own changes the request there:
+
+```yaml
+script:
+  - id: !extend heater_power_adjust
+    then:
+      - lambda: |-
+          // Far below target: full power.
+          float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
+          if (error > 3.0f) id(heater_power_request) = 100.0f;
+```
+
+Or leave this package out and write your own controller on `run_heat_control`, as in the
+example under alternating above. The diagnostic sensor `Heater Power Request` shows what the
+controller asks.
 
 ## Implementations
 

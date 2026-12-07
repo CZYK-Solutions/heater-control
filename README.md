@@ -56,7 +56,7 @@ The two share the contract and the ideas, not the code.
 | Folder | What | Status |
 | --- | --- | --- |
 | `docs/` | the contract, the controller ideas, the safety list | contract: draft |
-| [`esphome/`](esphome/README.md) | the thermostat as a package, with the setpoint controller, and alternating (PWM) between levels | version 0 |
+| [`esphome/`](esphome/README.md) | the thermostat as a package, with the setpoint controller, a simple power controller (PI) and alternating (PWM) between levels | version 0 |
 | [`homeassistant/`](homeassistant/README.md) | a ready package, the levels and the driver for heaters on switches | version 0 |
 | `setups/` | complete examples | planned |
 

@@ -20,11 +20,14 @@ inline float pi_clamp(float value, float low, float high) {
 
 // integral: before this step, in %. error: target minus room, in °C.
 // dt_minutes: since the previous step. active: false resets and asks nothing.
+// integral_error: what the integral adds up, in °C; NAN (the default) is the
+// error itself. A setup can pass something else here to try its own integral.
 inline PiStep pi_step(float integral, float error, float dt_minutes, bool active,
-                      float kp, float ki, float minimum) {
+                      float kp, float ki, float minimum, float integral_error = NAN) {
   if (!active || std::isnan(error)) return {0.0f, NAN};
+  if (std::isnan(integral_error)) integral_error = error;
   // Anti-windup: the integral alone never asks for less than 0 or more than 100 %.
-  integral = pi_clamp(integral + ki * error * dt_minutes, 0.0f, 100.0f);
+  integral = pi_clamp(integral + ki * integral_error * dt_minutes, 0.0f, 100.0f);
   return {integral, pi_clamp(kp * error + integral, minimum, 100.0f)};
 }
 

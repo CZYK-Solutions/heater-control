@@ -53,3 +53,25 @@ cases:
     params: {min: 10}
     steps:
       - {error: -0.5, dt: 0, active: true, integral: 0, request: 10}
+
+  # integral_error: what the integral adds up, when a setup passes its own
+  # (for example a predicted error). Left out, it is the error itself.
+  - name: integral_error replaces the error in the integral only
+    integral: 10
+    steps:
+      - {error: 2.0, dt: 1, active: true, integral_error: 0.5, integral: 10.5, request: 50.5}
+
+  - name: a negative integral_error lowers the integral while still below target
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 2, active: true, integral_error: -1.0, integral: 8, request: 28}
+
+  - name: integral_error null is the error itself
+    integral: 10
+    steps:
+      - {error: 0.5, dt: 1, active: true, integral_error: null, integral: 10.5, request: 20.5}
+
+  - name: not active ignores integral_error
+    integral: 40
+    steps:
+      - {error: 2.0, dt: 1, active: false, integral_error: 1.0, integral: 0, request: null}

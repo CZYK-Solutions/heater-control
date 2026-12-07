@@ -178,7 +178,8 @@ What it adds over letting the heater regulate itself:
 
 ```mermaid
 flowchart TD
-  t["Every 5 s:<br/>heating?"] -- yes --> pi["PI: Kp × error<br/>+ integral"]
+  t["Every 5 s:<br/>heating?"] -- yes --> iadj["heater_power_integral_adjust<br/>(your own integral)"]
+  iadj --> pi["PI: Kp × error<br/>+ integral"]
   t -- no --> nan["request = NAN"]
   pi --> adj["heater_power_adjust<br/>(your own steps)"]
   nan --> adj
@@ -225,6 +226,29 @@ script:
           float error = id(heater_thermostat).target_temperature - id(heater_thermostat).current_temperature;
           if (error > 3.0f) id(heater_power_request) = 100.0f;
 ```
+
+### Your own integral
+
+The integral part is where a PI is most often tuned: when to let it grow, and how fast. To try
+your own without touching the controller, change what the integral adds up. Every tick while
+the PI heats, the error lands in `heater_power_error` (°C) and the minutes since the last tick
+in `heater_power_minutes`, the script `heater_power_integral_adjust` runs, and then the PI step
+adds `ki × heater_power_integral_error × minutes` to the integral. By default
+`heater_power_integral_error` is the error, so without your own steps nothing changes. The
+proportional part always uses the error itself.
+
+```yaml
+script:
+  - id: !extend heater_power_integral_adjust
+    then:
+      - lambda: |-
+          // Only let the integral grow within 1 °C of the target.
+          if (fabsf(id(heater_power_error)) > 1.0f) id(heater_power_integral_error) = 0.0f;
+```
+
+You can also set `heater_power_integral` itself there, for example to start it at the power
+the room needed last time. An idea that works out can then move into the shared step, with
+its own spec and test cases (see [the PI page](../docs/algorithms/pi.md)).
 
 ### Your own algorithm
 

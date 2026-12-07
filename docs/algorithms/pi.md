@@ -17,17 +17,20 @@ The controller runs in ticks. Each tick is one step:
 flowchart TD
   in["error e = target − room<br/>dt = minutes since last tick"] --> act{"Active?"}
   act -- no --> off["I = 0<br/>request: none"]
-  act -- yes --> i["I = clamp(I + ki · e · dt, 0, 100)"]
+  act -- yes --> i["I = clamp(I + ki · ei · dt, 0, 100)<br/>ei = e unless a setup passes its own"]
   i --> p["request = clamp(kp · e + I, min, 100)"]
 ```
 
 - **Input:** the error `e` in °C (target minus room temperature), the time `dt` in minutes
   since the previous step, and whether the controller is active.
+- **Optional input:** the integral error `ei` in °C, what the integral adds up. Left out, it
+  is the error `e`. A setup can pass something else to try its own integral without changing
+  the controller; see [Trying your own integral](#trying-your-own-integral).
 - **State:** the integral `I` in %. That is all it remembers.
 - **Not active, or no room temperature:** `I` goes back to 0 and there is no request. What
   "no request" means is up to the runtime: in ESPHome the request is `NAN` and the heater is
   left alone; in Home Assistant the request is switched off.
-- **Active:** the integral grows by `ki · e · dt` and stays between 0 and 100 % (anti-windup:
+- **Active:** the integral grows by `ki · ei · dt` and stays between 0 and 100 % (anti-windup:
   the integral alone never asks for less than nothing or more than everything). The request is
   `kp · e + I`, kept between `min` and 100 %.
 - **First step:** `dt` is 0, so the integral does not change on the step that starts it.
@@ -66,6 +69,25 @@ checked against the same cases.
 | 3 | 0 | 6.0 | 1 | yes | 6 | 100 (capped) |
 | 4 | 0.5 | −1.0 | 1 | yes | 0 | 0 |
 | 5 | 40 | 2.0 | 1 | no | 0 | none |
+
+## Trying your own integral
+
+When the integral grows, and how fast, is the part most worth tuning. A room that warms up
+fast fills the integral while it is still far below target, and then overshoots. Instead of
+changing the shared step for every idea, a setup passes its own integral error `ei`:
+
+- in ESPHome, set the global `heater_power_integral_error` in the script
+  `heater_power_integral_adjust` (see [the ESPHome README](../../esphome/README.md));
+- in Home Assistant, pass `integral_error` to `heater_pi_step`.
+
+The proportional part keeps using `e`. With `ei` left out, nothing changes. An idea that
+proves itself in a real setup moves into this page, with test cases, and then into both
+kernels. The cases for `ei` itself are in [`tests/pi.yaml`](../../tests/pi.yaml).
+
+| # | `I` before | `e` (°C) | `ei` (°C) | `dt` (min) | `I` after | Request (%) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6 | 10 | 2.0 | 0.5 | 1 | 10.5 | 50.5 |
+| 7 | 10 | 1.0 | −1.0 | 2 | 8 | 28 |
 
 ## Home Assistant today
 

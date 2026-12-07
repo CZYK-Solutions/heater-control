@@ -7,15 +7,19 @@ Copy this file to custom_templates/ in your configuration, then:
 
 integral: before this step, in %. error: target minus room, in °C.
 dt: minutes since the previous step. active: false resets and asks nothing.
+integral_error (optional): what the integral adds up, in °C; none (the
+default) is the error itself. Pass something else to try your own integral.
 Returns JSON {"integral": …, "request": …}; request is null for no request.
 tests/pi_reference.py runs it against tests/pi.yaml. -#}
-{%- macro heater_pi_step(integral, error, dt, active, kp=20, ki=1, minimum=0) -%}
+{%- macro heater_pi_step(integral, error, dt, active, kp=20, ki=1, minimum=0, integral_error=none) -%}
   {%- set e = error | float(none) if error is not none else none -%}
   {%- if not active or e is none or e != e -%}
     {{ {"integral": 0, "request": none} | tojson }}
   {%- else -%}
+    {%- set ie = integral_error | float(none) if integral_error is not none else none -%}
+    {%- set ie = e if ie is none or ie != ie else ie -%}
     {#- Anti-windup: the integral alone never asks for less than 0 or more than 100 %. -#}
-    {%- set i = [[integral | float(0) + ki * e * dt, 0] | max, 100] | min -%}
+    {%- set i = [[integral | float(0) + ki * ie * dt, 0] | max, 100] | min -%}
     {{ {"integral": i, "request": [[kp * e + i, minimum] | max, 100] | min} | tojson }}
   {%- endif -%}
 {%- endmacro -%}

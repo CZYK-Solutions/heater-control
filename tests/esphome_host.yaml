@@ -32,3 +32,9 @@ script:
     parameters:
       percentage: int
     then: []
+
+  # Compiles the integral port the way a setup would extend it.
+  - id: !extend heater_power_integral_adjust
+    then:
+      - lambda: |-
+          id(heater_power_integral_error) = id(heater_power_error) * 0.5f;

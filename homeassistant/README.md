@@ -51,6 +51,11 @@ Copy it to `custom_templates/` in your configuration and call it from a template
 `{% from 'heater_pi.jinja' import heater_pi_step %}`. Home Assistant loads new files there after
 a restart, or with the action `homeassistant.reload_custom_templates`.
 
+To try your own integral, pass `integral_error`: what the integral adds up this step, in °C,
+instead of the error (for example 0 while far from the target). Left out, it is the error, so
+the step behaves as the [PI page](../docs/algorithms/pi.md) describes:
+`heater_pi_step(integral, error, dt, active, kp, ki, minimum, integral_error)`.
+
 ## Blueprints
 
 | Blueprint | Kind | What |

@@ -80,6 +80,24 @@ globals:
     type: float
     restore_value: no
     initial_value: '-1'
+  # This tick's error (target minus room) in °C, NAN when not heating. Set
+  # before heater_power_integral_adjust, for your own steps.
+  - id: heater_power_error
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  # Minutes since the previous tick (0 on the first), for your own steps.
+  - id: heater_power_minutes
+    type: float
+    restore_value: no
+    initial_value: '0'
+  # What the integral adds up this tick, in °C. Set to the error before
+  # heater_power_integral_adjust; change it there to try your own integral
+  # (for example a predicted error). NAN: the error itself.
+  - id: heater_power_integral_error
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
   # The integral part in %.
   - id: heater_power_integral
     type: float
@@ -92,6 +110,16 @@ globals:
     initial_value: '0'
 
 script:
+  # Port: your own integral. Runs every tick while the built-in PI heats,
+  # before its step. id(heater_power_error) and id(heater_power_minutes) are
+  # set; change id(heater_power_integral_error) to change what the integral
+  # adds up (default: the error), or id(heater_power_integral) itself.
+  # Empty by default, so the PI behaves as docs/algorithms/pi.md describes.
+  - id: heater_power_integral_adjust
+    then:
+      - lambda: |-
+          return;
+
   # Port: your own steps between the PI result and the heater. Runs every tick,
   # also when not heating (then the request is NAN). Read and change
   # id(heater_power_request), id(heater_power_delivery),
@@ -120,26 +148,41 @@ script:
           id(heater_power_limit) = 100.0f;
           id(heater_power_hold) = false;
 
+          id(heater_power_request) = NAN;
+          id(heater_power_error) = NAN;
+          id(heater_power_integral_error) = NAN;
+
           if (!id(heater_power_heating) || !${power_builtin}) {
-            id(heater_power_request) = NAN;
             id(heater_power_integral) = 0;
             id(heater_power_last_ms) = 0;
+            id(heater_power_minutes) = 0;
             return;
           }
 
           const uint32_t now = millis();
-          const float minutes = id(heater_power_last_ms) == 0
-                                    ? 0.0f
-                                    : (now - id(heater_power_last_ms)) / 60000.0f;
+          id(heater_power_minutes) = id(heater_power_last_ms) == 0
+                                         ? 0.0f
+                                         : (now - id(heater_power_last_ms)) / 60000.0f;
           id(heater_power_last_ms) = now;
+          id(heater_power_error) = id(heater_thermostat).target_temperature - current;
+          id(heater_power_integral_error) = id(heater_power_error);
 
-          // One PI step, shared with the tests: heater_pi.h, docs/algorithms/pi.md.
-          const float error = id(heater_thermostat).target_temperature - current;
-          const auto step = heater_control::pi_step(id(heater_power_integral), error, minutes, true,
-                                                    ${power_kp}, ${power_ki}, ${power_min});
-          id(heater_power_integral) = step.integral;
-          id(heater_power_request) = step.request;
-          ESP_LOGD("Power", "Error %.2f °C: I %.1f, request %.1f%%", error, step.integral, step.request);
+      # Runs to the end at once: the port holds no delays.
+      - if:
+          condition:
+            lambda: 'return !isnan(id(heater_power_error));'
+          then:
+            - script.execute: heater_power_integral_adjust
+            - lambda: |-
+                // One PI step, shared with the tests: heater_pi.h, docs/algorithms/pi.md.
+                const float error = id(heater_power_error);
+                const auto step = heater_control::pi_step(
+                    id(heater_power_integral), error, id(heater_power_minutes), true,
+                    ${power_kp}, ${power_ki}, ${power_min}, id(heater_power_integral_error));
+                id(heater_power_integral) = step.integral;
+                id(heater_power_request) = step.request;
+                ESP_LOGD("Power", "Error %.2f °C (integral %.2f): I %.1f, request %.1f%%", error,
+                         id(heater_power_integral_error), step.integral, step.request);
 
       # Runs to the end at once: the port holds no delays.
       - script.execute: heater_power_adjust

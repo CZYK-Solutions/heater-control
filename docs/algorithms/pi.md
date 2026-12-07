@@ -1,0 +1,70 @@
+# PI controller
+
+The simplest controller in heater-control: it turns how far the room is below its target
+into a power request in %, following the [contract](../contract.md). The driver decides how
+that power is made (a level, alternating between two levels, a modulating burner).
+
+This page describes the algorithm on its own, without sensors or entities, so the ESPHome
+and Home Assistant versions can be checked against the same description. The ESPHome version
+is [`esphome/power_controller.yaml`](../../esphome/power_controller.yaml); this page follows it.
+
+## One step
+
+The controller runs in ticks. Each tick is one step:
+
+```mermaid
+flowchart TD
+  in["error e = target − room<br/>dt = minutes since last tick"] --> act{"Active?"}
+  act -- no --> off["I = 0<br/>request: none"]
+  act -- yes --> i["I = clamp(I + ki · e · dt, 0, 100)"]
+  i --> p["request = clamp(kp · e + I, min, 100)"]
+```
+
+- **Input:** the error `e` in °C (target minus room temperature), the time `dt` in minutes
+  since the previous step, and whether the controller is active.
+- **State:** the integral `I` in %. That is all it remembers.
+- **Not active, or no room temperature:** `I` goes back to 0 and there is no request. What
+  "no request" means is up to the runtime: in ESPHome the request is `NAN` and the heater is
+  left alone; in Home Assistant the request is switched off.
+- **Active:** the integral grows by `ki · e · dt` and stays between 0 and 100 % (anti-windup:
+  the integral alone never asks for less than nothing or more than everything). The request is
+  `kp · e + I`, kept between `min` and 100 %.
+- **First step:** `dt` is 0, so the integral does not change on the step that starts it.
+
+The proportional part reacts to how far off the room is now. The integral part adds up the
+time spent below target, so a room that needs, say, 30 % settles at the target instead of
+just under it.
+
+## Parameters
+
+| Parameter | Unit | ESPHome default | Meaning |
+| --- | --- | --- | --- |
+| `kp` | % per °C | 20 | Power per degree below target. At 5 °C below, the request is full. |
+| `ki` | % per °C per minute | 1 | How fast the integral grows per degree below target. |
+| `min` | % | 0 | Lowest request while active. 0 lets the driver pick its lowest level. |
+| tick | time | 5 s | How often a step runs. `dt` follows from it. |
+
+"Active" is decided around the algorithm, not in it. In ESPHome it is: the thermostat is in
+Heat, its action is Heating, and the room temperature is known.
+
+## Examples
+
+With `kp` 20, `ki` 1 and `min` 0. These and more are the test cases in
+[`tests/pi.yaml`](../../tests/pi.yaml); [`tests/pi_reference.py`](../../tests/pi_reference.py)
+is a reference version of the step in Python that runs them, on every pull request.
+
+| # | `I` before | `e` (°C) | `dt` (min) | Active | `I` after | Request (%) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0 | 1.0 | 0 | yes | 0 | 20 |
+| 2 | 10 | 0.5 | 1 | yes | 10.5 | 20.5 |
+| 3 | 0 | 6.0 | 1 | yes | 6 | 100 (capped) |
+| 4 | 0.5 | −1.0 | 1 | yes | 0 | 0 |
+| 5 | 40 | 2.0 | 1 | no | 0 | none |
+
+## Home Assistant today
+
+The controller in [`homeassistant/packages/heater.yaml`](../../homeassistant/packages/heater.yaml)
+is the same idea but does not yet follow this page: `kp` is 50, the integral only grows
+while the room is within 1 °C of the target, it steps once a minute and on a thermostat
+change, it has no `min`, and it counts as active whenever the thermostat is in Heat. Bringing
+both versions onto this page, with shared test cases, comes in later steps.

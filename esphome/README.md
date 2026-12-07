@@ -168,9 +168,11 @@ off and runs every 5 s.
 What it adds over letting the heater regulate itself:
 
 - **Your own room sensor.** The heater runs on power, so it follows the `sensor` you give the
-  thermostat, not the sensor inside the heater.
+  thermostat, not the sensor inside the heater. Yours can sit where it matters in the room,
+  with finer steps and a faster response.
 - **A wider range.** The thermostat can hold targets the heater itself refuses. A heater with
-  a minimum of 8 °C can keep a space at 2 °C as a frost guard, which saves energy (diesel, or power for an electric heater).
+  a minimum of 8 °C can keep a space at 2 °C as a frost guard, which saves energy (diesel, or
+  power for an electric heater).
 - **No error left over.** The integral part keeps adding power while the room stays below
   target, where a heater with only a proportional rule settles too low.
 

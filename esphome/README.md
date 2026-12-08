@@ -165,6 +165,13 @@ into a power request with a proportional and an integral part (PI), and hands it
 alternating. Include it together with `alternating.yaml`. It switches the setpoint controller
 off and runs every 5 s.
 
+Why: a heater that regulates itself can do it crudely. The one we measured reads its own
+sensor in whole degrees, switches off at the target instead of turning down, ignites again
+2 °C lower, and sets its level only from how far it is below target right now (a P term
+without an I term), so a small shortfall stays. The whole story, with a night of
+measurements against this controller:
+[What a Vevor 8 kW diesel heater taught me about writing a heating algorithm](https://solutions.czyk.nl/articles/vevor-8kw-diesel-heater-algorithm/).
+
 What it adds over letting the heater regulate itself:
 
 - **Your own room sensor.** The heater runs on power, so it follows the `sensor` you give the

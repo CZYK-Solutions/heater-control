@@ -14,7 +14,7 @@ flowchart TD
   soft --> rel{"8 min heating and<br/>still ≥ 1 °C below?"}
   rel -- yes --> pi["Plain PI"]
   rel -- no --> soft
-  top["Room within 0.5 °C<br/>of target + overrun"] --> cap["request ≤ limit"]
+  top["Heating and room above<br/>stop point − 0.5 °C"] --> cap["request ≤ limit"]
 ```
 
 - **After an overshoot.** The thermostat stopped because the room went above target +
@@ -25,9 +25,9 @@ flowchart TD
   ignition and warm-up), with the room still 1 °C or more below target, the soft-start ends
   and the PI takes over. Without this, a cold night can keep the heater on its lowest power
   while the room drops further.
-- **Near the top of the band.** While heating and the room is within 0.5 °C of target +
-  overrun, the request is at most the limit too, so the heater runs out on its lowest power
-  instead of stopping hot.
+- **Near the stop point.** The thermostat stops at target + overrun (14 + 1.5 = 15.5 °C).
+  While heating and the room is above that minus 0.5 °C (15 °C), the request is at most the
+  limit too, so the heater reaches the stop point on its lowest power instead of hot.
 - **A new target forgets the overshoot.**
 - **The integral does not wind up against the limit:** while soft, the PI gets the limit as
   what the heater can deliver (see anti-windup on the [PI page](pi.md)).

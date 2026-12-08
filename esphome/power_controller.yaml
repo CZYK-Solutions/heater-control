@@ -41,6 +41,11 @@ substitutions:
   # Soft-start: the highest request in % right after an overshoot, and near the
   # top of the band. Best the heater's lowest level. On with "Heater Softstart".
   power_softstart_limit: "10"
+  # Soft-start: a stop above target + overrun only counts as an overshoot when
+  # the request was already at power_softstart_limit or lower for this many
+  # minutes: the lowest power was too much. A stop after you lowered the
+  # target, or after coming in hot, does not count.
+  power_softstart_lowest_minutes: "5"
 
 globals:
   # The thermostat stops passing the target on: this package drives the heater.
@@ -119,11 +124,18 @@ globals:
     restore_value: no
     initial_value: '0'
   # Soft-start: set when the thermostat stopped because the room overshot
-  # (idle above target + overrun); the next start then begins soft.
+  # (idle above target + overrun) on the lowest power; the next start then
+  # begins soft.
   - id: heater_power_overshot
     type: bool
     restore_value: no
     initial_value: 'false'
+  # Soft-start: minutes the request has been at power_softstart_limit or lower
+  # without a break, up to the last heating tick. 0 above it.
+  - id: heater_power_lowest_minutes
+    type: float
+    restore_value: no
+    initial_value: '0'
   # Soft-start: start of the soft period (ms), 0 when none runs.
   - id: heater_power_softstart_ms
     type: uint32_t
@@ -187,11 +199,15 @@ script:
           if (target != last_target) {
             id(heater_power_overshot) = false;
             id(heater_power_softstart_ms) = 0;
+            id(heater_power_lowest_minutes) = 0;
             last_target = target;
           }
+          // Only an overshoot on the lowest power counts: then the lowest power
+          // was too much, not a lowered target or a hot run-in.
           if (id(heater_thermostat).mode == climate::CLIMATE_MODE_HEAT &&
               id(heater_thermostat).action == climate::CLIMATE_ACTION_IDLE &&
-              current > target + ${heat_overrun}) {
+              current > target + ${heat_overrun} &&
+              id(heater_power_lowest_minutes) >= ${power_softstart_lowest_minutes}) {
             id(heater_power_overshot) = true;
           }
 
@@ -220,6 +236,7 @@ script:
             // After an overshoot, this start begins soft.
             if (id(heater_power_overshot)) id(heater_power_softstart_ms) = now;
             id(heater_power_overshot) = false;
+            id(heater_power_lowest_minutes) = 0;
           }
           ts[head] = now;
           temps[head] = current;
@@ -289,6 +306,12 @@ script:
                 id(heater_power_integral_error) = step.integral_error;
                 id(heater_power_request) = soft ? std::min(step.request, (float) ${power_softstart_limit})
                                                 : step.request;
+                // How long the request has been at the lowest power, for the overshoot check.
+                if (id(heater_power_request) <= ${power_softstart_limit}) {
+                  id(heater_power_lowest_minutes) += id(heater_power_minutes);
+                } else {
+                  id(heater_power_lowest_minutes) = 0;
+                }
                 ESP_LOGD("Power", "Error %.2f °C (integral %.2f, slope %.2f/min): I %.1f, request %.1f%%%s",
                          error, step.integral_error, id(heater_power_slope), step.integral,
                          id(heater_power_request), soft ? " (soft)" : "");

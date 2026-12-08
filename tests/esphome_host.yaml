@@ -19,6 +19,14 @@ globals:
     type: std::vector<float>
     initial_value: '{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}'
 
+sensor:
+  # Report from the driver: what the heater can deliver now, in %.
+  - platform: template
+    id: heater_power_available
+    unit_of_measurement: "%"
+    lambda: 'return 100.0f;'
+    update_interval: 30s
+
 script:
   - id: heater_turn_on
     then: []

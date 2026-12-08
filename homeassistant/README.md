@@ -61,6 +61,12 @@ power limit): while the request reaches it, the integral does not grow, so the r
 overshoot once the limit lifts. Left out, it is unknown:
 `heater_pi_step(integral, error, dt, active, kp, ki, minimum, integral_error, available)`.
 
+To look ahead, pass the room's `slope` (°C per minute, for example a derivative sensor of the
+room divided by 60) and a `horizon` in minutes: the integral then adds up the predicted error
+`error − slope × horizon`, so a room that warms fast overshoots less. Horizon 0 is off:
+`heater_pi_step(integral, error, dt, active, kp, ki, minimum, none, available, slope, horizon)`.
+The result also holds `integral_error`, what was added up.
+
 ## Blueprints
 
 | Blueprint | Kind | What |

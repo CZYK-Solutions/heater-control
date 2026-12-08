@@ -38,6 +38,9 @@ substitutions:
   # "true": send the level to the driver every tick, not only on a change, so a
   # heater that stopped by itself or missed a command gets it again.
   power_resend: "true"
+  # Soft-start: the highest request in % right after an overshoot, and near the
+  # top of the band. Best the heater's lowest level. On with "Heater Softstart".
+  power_softstart_limit: "10"
 
 globals:
   # The thermostat stops passing the target on: this package drives the heater.
@@ -91,9 +94,10 @@ globals:
     type: float
     restore_value: no
     initial_value: '0'
-  # What the integral adds up this tick, in °C. Set to the error before
-  # heater_power_integral_adjust; change it there to try your own integral
-  # (for example a predicted error). NAN: the error itself.
+  # What the integral adds up this tick, in °C. NAN before
+  # heater_power_integral_adjust: the PI then uses the error, or the predicted
+  # error when "Heater PI Horizon" is above 0. Set it there to try your own
+  # integral. After the step it holds what was added up.
   - id: heater_power_integral_error
     type: float
     restore_value: no
@@ -108,12 +112,35 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: '0'
+  # How fast the room warms, in °C per minute: a line through the last 5
+  # minutes. 0 until there are 4 minutes of readings since the start.
+  - id: heater_power_slope
+    type: float
+    restore_value: no
+    initial_value: '0'
+  # Soft-start: set when the thermostat stopped because the room overshot
+  # (idle above target + overrun); the next start then begins soft.
+  - id: heater_power_overshot
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # Soft-start: start of the soft period (ms), 0 when none runs.
+  - id: heater_power_softstart_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # Time of the first tick of this start (ms), 0 when not heating.
+  - id: heater_power_started_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
 
 script:
   # Port: your own integral. Runs every tick while the built-in PI heats,
-  # before its step. id(heater_power_error) and id(heater_power_minutes) are
-  # set; change id(heater_power_integral_error) to change what the integral
-  # adds up (default: the error), or id(heater_power_integral) itself.
+  # before its step. id(heater_power_error), id(heater_power_minutes) and
+  # id(heater_power_slope) are set; set id(heater_power_integral_error) to
+  # change what the integral adds up (default NAN: the error, or the predicted
+  # error), or change id(heater_power_integral) itself.
   # Empty by default, so the PI behaves as docs/algorithms/pi.md describes.
   - id: heater_power_integral_adjust
     then:
@@ -152,20 +179,68 @@ script:
           id(heater_power_error) = NAN;
           id(heater_power_integral_error) = NAN;
 
+          const uint32_t now = millis();
+          const float target = id(heater_thermostat).target_temperature;
+
+          // Soft-start: remember an overshoot stop; a new target forgets it.
+          static float last_target = NAN;
+          if (target != last_target) {
+            id(heater_power_overshot) = false;
+            id(heater_power_softstart_ms) = 0;
+            last_target = target;
+          }
+          if (id(heater_thermostat).mode == climate::CLIMATE_MODE_HEAT &&
+              id(heater_thermostat).action == climate::CLIMATE_ACTION_IDLE &&
+              current > target + ${heat_overrun}) {
+            id(heater_power_overshot) = true;
+          }
+
           if (!id(heater_power_heating) || !${power_builtin}) {
             id(heater_power_integral) = 0;
             id(heater_power_last_ms) = 0;
             id(heater_power_minutes) = 0;
+            id(heater_power_started_ms) = 0;
+            id(heater_power_softstart_ms) = 0;
             return;
           }
 
-          const uint32_t now = millis();
           id(heater_power_minutes) = id(heater_power_last_ms) == 0
                                          ? 0.0f
                                          : (now - id(heater_power_last_ms)) / 60000.0f;
           id(heater_power_last_ms) = now;
-          id(heater_power_error) = id(heater_thermostat).target_temperature - current;
-          id(heater_power_integral_error) = id(heater_power_error);
+          id(heater_power_error) = target - current;
+
+          // Slope of the room: a line through the readings of the last 5 minutes.
+          static uint32_t ts[80];
+          static float temps[80];
+          static int head = 0, count = 0;
+          if (id(heater_power_minutes) == 0.0f) {
+            count = 0;  // a new start
+            id(heater_power_started_ms) = now;
+            // After an overshoot, this start begins soft.
+            if (id(heater_power_overshot)) id(heater_power_softstart_ms) = now;
+            id(heater_power_overshot) = false;
+          }
+          ts[head] = now;
+          temps[head] = current;
+          head = (head + 1) % 80;
+          if (count < 80) count++;
+          double n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+          uint32_t oldest = now;
+          for (int k = 0; k < count; k++) {
+            const int i = (head - 1 - k + 80) % 80;
+            const uint32_t age = now - ts[i];
+            if (age > 300000) break;
+            const double x = -(double) age / 60000.0;
+            n += 1; sx += x; sy += temps[i]; sxx += x * x; sxy += x * temps[i];
+            oldest = ts[i];
+          }
+          float slope = 0.0f;
+          if (n >= 12 && now - oldest >= 240000) {
+            const double den = n * sxx - sx * sx;
+            if (den > 1e-9) slope = (n * sxy - sx * sy) / den;
+          }
+          id(heater_power_slope) = slope;
 
       # Runs to the end at once: the port holds no delays.
       - if:
@@ -178,14 +253,45 @@ script:
                 const float error = id(heater_power_error);
                 // What the heater can deliver now, from its driver (NAN: unknown).
                 // While the request reaches it, the integral does not grow.
+                float available = id(heater_power_available).state;
+
+                // Soft-start (docs/algorithms/softstart.md): after an overshoot, and
+                // near the top of the band, ask at most power_softstart_limit.
+                const float soft_minutes = id(heater_power_softstart_minutes).state;
+                bool soft = false;
+                if (!isnan(soft_minutes) && soft_minutes > 0.0f) {
+                  const uint32_t now = millis();
+                  if (id(heater_power_softstart_ms) != 0) {
+                    const float age = (now - id(heater_power_softstart_ms)) / 60000.0f;
+                    const float burning = (now - id(heater_power_started_ms)) / 60000.0f;
+                    if (age >= soft_minutes) {
+                      id(heater_power_softstart_ms) = 0;
+                    } else if (burning >= 8.0f && error >= 1.0f) {
+                      // The lowest power does not hold the room: stop being soft.
+                      ESP_LOGI("Power", "Soft-start: %.1f °C below target after %.0f min, ends", error, burning);
+                      id(heater_power_softstart_ms) = 0;
+                    } else {
+                      soft = true;
+                    }
+                  }
+                  const float top = id(heater_thermostat).target_temperature + ${heat_overrun} - 0.5f;
+                  if (id(heater_thermostat).current_temperature > top) soft = true;
+                }
+                // The integral does not wind up against the soft limit either.
+                if (soft) available = isnan(available) ? ${power_softstart_limit}
+                                                       : std::min(available, (float) ${power_softstart_limit});
+
                 const auto step = heater_control::pi_step(
                     id(heater_power_integral), error, id(heater_power_minutes), true,
                     ${power_kp}, ${power_ki}, ${power_min}, id(heater_power_integral_error),
-                    id(heater_power_available).state);
+                    available, id(heater_power_slope), id(heater_power_horizon).state);
                 id(heater_power_integral) = step.integral;
-                id(heater_power_request) = step.request;
-                ESP_LOGD("Power", "Error %.2f °C (integral %.2f): I %.1f, request %.1f%%", error,
-                         id(heater_power_integral_error), step.integral, step.request);
+                id(heater_power_integral_error) = step.integral_error;
+                id(heater_power_request) = soft ? std::min(step.request, (float) ${power_softstart_limit})
+                                                : step.request;
+                ESP_LOGD("Power", "Error %.2f °C (integral %.2f, slope %.2f/min): I %.1f, request %.1f%%%s",
+                         error, step.integral_error, id(heater_power_slope), step.integral,
+                         id(heater_power_request), soft ? " (soft)" : "");
 
       # Runs to the end at once: the port holds no delays.
       - script.execute: heater_power_adjust
@@ -242,6 +348,70 @@ sensor:
     lambda: |-
       return id(heater_power_request);
     update_interval: 30s
+  # The integral (%) and what it added up (°C), to see in the history how far
+  # the integral runs up.
+  - platform: template
+    id: heater_power_integral_sensor
+    name: "Heater PI Integral"
+    entity_category: diagnostic
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      return id(heater_power_integral);
+    update_interval: 30s
+  - platform: template
+    id: heater_power_integral_error_sensor
+    name: "Heater PI Integral Error"
+    entity_category: diagnostic
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    state_class: measurement
+    lambda: |-
+      return id(heater_power_integral_error);
+    update_interval: 30s
+  - platform: template
+    id: heater_power_slope_sensor
+    name: "Heater PI Slope"
+    entity_category: diagnostic
+    unit_of_measurement: "°C/h"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      return id(heater_power_slope) * 60.0f;
+    update_interval: 30s
+
+number:
+  # Minutes the integral looks ahead (predicted error, docs/algorithms/pi.md).
+  # 0 is off: the plain PI.
+  - platform: template
+    id: heater_power_horizon
+    name: "Heater PI Horizon (min)"
+    unit_of_measurement: "min"
+    icon: "mdi:crystal-ball"
+    entity_category: config
+    min_value: 0
+    max_value: 15
+    step: 1
+    optimistic: true
+    restore_value: yes
+    initial_value: '0'
+    mode: BOX
+  # Soft-start minutes after an overshoot (docs/algorithms/softstart.md).
+  # 0 is off, also near the top of the band.
+  - platform: template
+    id: heater_power_softstart_minutes
+    name: "Heater Softstart (min)"
+    unit_of_measurement: "min"
+    icon: "mdi:timer-sand"
+    entity_category: config
+    min_value: 0
+    max_value: 60
+    step: 1
+    optimistic: true
+    restore_value: yes
+    initial_value: '0'
+    mode: BOX
 
 interval:
   - interval: ${power_interval}

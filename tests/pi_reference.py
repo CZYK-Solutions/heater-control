@@ -21,16 +21,23 @@ def clamp(value, low, high):
     return max(low, min(value, high))
 
 
-def pi_step(integral, error, dt, active, kp, ki, minimum, integral_error=None, available=None):
+def known(value):
+    return value is not None and not math.isnan(value)
+
+
+def pi_step(integral, error, dt, active, kp, ki, minimum, integral_error=None, available=None,
+            slope=None, horizon=0):
     """One step. Returns (integral, request); request None means no request.
 
-    integral_error: what the integral adds up; None is the error itself.
+    integral_error: what the integral adds up; None is the error itself, or the
+    predicted error error - slope * horizon when slope and a horizon > 0 are known.
     available: the % the heater can deliver now; None is unknown.
     """
     if not active or error is None or math.isnan(error):
         return 0.0, None
-    if integral_error is None or math.isnan(integral_error):
-        integral_error = error
+    if not known(integral_error):
+        predict = known(slope) and known(horizon) and horizon > 0
+        integral_error = error - slope * horizon if predict else error
     saturated = available is not None and not math.isnan(available) and kp * error + integral >= available
     if not (saturated and integral_error > 0):
         integral += ki * integral_error * dt
@@ -44,7 +51,7 @@ def run_reference(params, integral, steps):
         integral, request = pi_step(
             integral, step["error"], step["dt"], step["active"],
             params["kp"], params["ki"], params["min"], step.get("integral_error"),
-            step.get("available"),
+            step.get("available"), step.get("slope"), step.get("horizon", 0),
         )
         results.append((integral, request))
     return results
@@ -54,7 +61,9 @@ def run_cpp(binary, params, integral, steps):
     lines = [f"{params['kp']} {params['ki']} {params['min']} {integral}"]
     lines += [f"{s['error']} {s['dt']} {1 if s['active'] else 0} "
               f"{'nan' if s.get('integral_error') is None else s['integral_error']} "
-              f"{'nan' if s.get('available') is None else s['available']}" for s in steps]
+              f"{'nan' if s.get('available') is None else s['available']} "
+              f"{'nan' if s.get('slope') is None else s['slope']} "
+              f"{s.get('horizon', 0)}" for s in steps]
     out = subprocess.run([binary], input="\n".join(lines) + "\n", capture_output=True,
                          text=True, check=True).stdout.split("\n")
     results = []
@@ -73,7 +82,7 @@ def run_jinja(params, integral, steps):
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(folder))
     template = env.from_string(
         "{% from 'heater_pi.jinja' import heater_pi_step %}"
-        "{{ heater_pi_step(integral, error, dt, active, kp, ki, minimum, integral_error, available) }}"
+        "{{ heater_pi_step(integral, error, dt, active, kp, ki, minimum, integral_error, available, slope, horizon) }}"
     )
     results = []
     for step in steps:
@@ -81,6 +90,7 @@ def run_jinja(params, integral, steps):
             integral=integral, error=step["error"], dt=step["dt"], active=step["active"],
             kp=params["kp"], ki=params["ki"], minimum=params["min"],
             integral_error=step.get("integral_error"), available=step.get("available"),
+            slope=step.get("slope"), horizon=step.get("horizon", 0),
         ))
         integral = out["integral"]
         results.append((integral, out["request"]))

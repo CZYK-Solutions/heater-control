@@ -199,6 +199,18 @@ flowchart TD
 | `power_interval` | `5s` | how often the controller runs |
 | `power_builtin` | `true` | `false` skips the PI: your own algorithm fills the request |
 | `power_resend` | `true` | send the level every tick, not only on a change, so a missed command or a heater that stopped by itself gets it again |
+| `power_softstart_limit` | `10` | the highest request during a soft-start; best the heater's lowest level |
+
+Two settings show up as numbers in Home Assistant, both 0 (off) by default:
+
+| Number | What |
+| --- | --- |
+| `Heater PI Horizon (min)` | how far the integral looks ahead: it adds up the predicted error, so a room that warms fast overshoots less ([PI page](../docs/algorithms/pi.md#looking-ahead)) |
+| `Heater Softstart (min)` | after an overshoot, the next start asks at most `power_softstart_limit` for this long, and so does every tick near the top of the band ([soft-start](../docs/algorithms/softstart.md)) |
+
+The diagnostic sensors `Heater PI Integral` (%), `Heater PI Integral Error` (°C) and
+`Heater PI Slope` (°C/h) show what the PI remembers, what it added up and how fast the room
+warms.
 
 ```yaml
 substitutions:
@@ -231,11 +243,12 @@ script:
 
 The integral part is where a PI is most often tuned: when to let it grow, and how fast. To try
 your own without touching the controller, change what the integral adds up. Every tick while
-the PI heats, the error lands in `heater_power_error` (°C) and the minutes since the last tick
-in `heater_power_minutes`, the script `heater_power_integral_adjust` runs, and then the PI step
-adds `ki × heater_power_integral_error × minutes` to the integral. By default
-`heater_power_integral_error` is the error, so without your own steps nothing changes. The
-proportional part always uses the error itself.
+the PI heats, the error lands in `heater_power_error` (°C), the minutes since the last tick
+in `heater_power_minutes` and the room's slope in `heater_power_slope` (°C per minute), the
+script `heater_power_integral_adjust` runs, and then the PI step adds
+`ki × heater_power_integral_error × minutes` to the integral. By default
+`heater_power_integral_error` is NAN: the step then uses the error, or the predicted error when
+`Heater PI Horizon` is above 0. The proportional part always uses the error itself.
 
 ```yaml
 script:

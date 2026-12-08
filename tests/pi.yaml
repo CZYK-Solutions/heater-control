@@ -103,3 +103,49 @@ cases:
     integral: 50
     steps:
       - {error: 3.0, dt: 1, active: true, integral_error: 0.5, available: 100, integral: 50, request: 100}
+
+  # slope and horizon: the predicted error. slope is how fast the room warms
+  # (°C per minute), horizon how many minutes to look ahead (0 is off). With
+  # both, the integral adds up error - slope * horizon; the request still uses
+  # the error. A room that warms fast stops filling the integral before it
+  # reaches the target, so it overshoots less; a room stuck below target
+  # (slope 0) fills it as usual.
+  - name: warming fast, the integral adds up the predicted error
+    integral: 10
+    steps:
+      - {error: 2.0, dt: 1, active: true, slope: 0.3, horizon: 5, integral: 10.5, request: 50.5}
+
+  - name: predicted past the target, the integral shrinks while still below it
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 1, active: true, slope: 0.4, horizon: 5, integral: 9, request: 29}
+
+  - name: stuck below target, the integral grows as usual
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 1, active: true, slope: 0.0, horizon: 5, integral: 11, request: 31}
+
+  - name: cooling down, the integral grows faster
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 1, active: true, slope: -0.1, horizon: 5, integral: 11.5, request: 31.5}
+
+  - name: horizon 0 is off
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 1, active: true, slope: 0.4, horizon: 0, integral: 11, request: 31}
+
+  - name: an unknown slope is no prediction
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 1, active: true, slope: null, horizon: 5, integral: 11, request: 31}
+
+  - name: a passed integral_error wins over the prediction
+    integral: 10
+    steps:
+      - {error: 1.0, dt: 1, active: true, integral_error: 2.0, slope: 0.4, horizon: 5, integral: 12, request: 32}
+
+  - name: a positive prediction at full power does not grow the integral
+    integral: 50
+    steps:
+      - {error: 3.0, dt: 1, active: true, slope: 0.1, horizon: 5, available: 100, integral: 50, request: 100}

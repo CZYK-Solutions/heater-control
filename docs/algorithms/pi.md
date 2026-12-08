@@ -19,7 +19,7 @@ flowchart TD
   act -- no --> off["I = 0<br/>request: none"]
   act -- yes --> sat{"kp · e + I ≥ available<br/>and ei > 0?"}
   sat -- yes --> keep["I stays"]
-  sat -- no --> i["I = I + ki · ei · dt<br/>ei = e unless a setup passes its own"]
+  sat -- no --> i["I = I + ki · ei · dt<br/>ei = e − slope · horizon<br/>unless a setup passes its own"]
   keep --> cl["I = clamp(I, 0, 100)"]
   i --> cl
   cl --> p
@@ -33,6 +33,9 @@ flowchart TD
   the controller; see [Trying your own integral](#trying-your-own-integral).
 - **Optional input:** what the heater can deliver now, `available` in %, as its driver reports
   it: 100 normally, lower while a guard of the driver holds it back. Left out, it is unknown.
+- **Optional input:** the room's `slope` in °C per minute and a `horizon` in minutes. With
+  both, and a horizon above 0, `ei` is the predicted error `e − slope · horizon`; see
+  [Looking ahead](#looking-ahead). Left out, or horizon 0, `ei` is `e`.
 - **State:** the integral `I` in %. That is all it remembers.
 - **Not active, or no room temperature:** `I` goes back to 0 and there is no request. What
   "no request" means is up to the runtime: in ESPHome the request is `NAN` and the heater is
@@ -58,6 +61,7 @@ just under it.
 | `ki` | % per °C per minute | 1 | How fast the integral grows per degree below target. |
 | `min` | % | 0 | Lowest request while active. 0 lets the driver pick its lowest level. |
 | tick | time | 5 s | How often a step runs. `dt` follows from it. |
+| `horizon` | minutes | 0 (number `Heater PI Horizon`) | How far the integral looks ahead. 0 is off. |
 
 "Active" is decided around the algorithm, not in it. In ESPHome it is: the thermostat is in
 Heat, its action is Heating, and the room temperature is known.
@@ -99,6 +103,30 @@ kernels. The cases for `ei` itself are in [`tests/pi.yaml`](../../tests/pi.yaml)
 | --- | --- | --- | --- | --- | --- | --- |
 | 6 | 10 | 2.0 | 0.5 | 1 | 10.5 | 50.5 |
 | 7 | 10 | 1.0 | −1.0 | 2 | 8 | 28 |
+
+## Looking ahead
+
+A room that warms fast fills the integral while it is still below target, and overshoots once
+it gets there. With a horizon the integral adds up where the room will be, not where it is:
+`ei = e − slope · horizon`, with `slope` how fast the room warms (°C per minute). Warming fast,
+the predicted error turns small or negative before the target, so the integral stops growing
+or shrinks in time. A room stuck below target has slope 0 and fills the integral as usual. A
+room that cools fills it faster. The proportional part keeps using `e`.
+
+In ESPHome the slope is a line through the room readings of the last 5 minutes (0 until there
+are 4 minutes since the start), shown as `Heater PI Slope`; the horizon is the number
+`Heater PI Horizon`. In Home Assistant, pass `slope` and `horizon` to `heater_pi_step`, for
+example from a derivative sensor of the room.
+
+Tried on two setups before it moved here (December 2026): a diesel heater in a camper warmed
+from 8.8 to 14 °C in 20 minutes with horizon 5 and peaked at 14.5 °C; two electric heaters in
+a caravan went from 14.3 to 19 °C in 42 minutes without overshoot.
+
+| # | `I` before | `e` (°C) | slope (°C/min) | horizon (min) | `dt` | `I` after | Request (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | 10 | 2.0 | 0.3 | 5 | 1 | 10.5 | 50.5 |
+| 9 | 10 | 1.0 | 0.4 | 5 | 1 | 9 | 29 |
+| 10 | 10 | 1.0 | 0 | 5 | 1 | 11 | 31 |
 
 ## Home Assistant today
 

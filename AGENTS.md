@@ -86,3 +86,7 @@ may not know why power is asked.
   lives in the driver, so every controller above it is protected. The driver reports what it
   can deliver now (`heater_power_available`, %), and the PI stops its integral from growing
   while its request reaches that.
+- 2026-12-08: two ideas proven on two setups moved into the shared PI. Looking ahead
+  (the integral adds up `error − slope × horizon`) is part of the step in both kernels;
+  soft-start after an overshoot is part of the ESPHome power controller. Both are off by
+  default.

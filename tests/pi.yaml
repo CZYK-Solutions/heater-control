@@ -75,3 +75,31 @@ cases:
     integral: 40
     steps:
       - {error: 2.0, dt: 1, active: false, integral_error: 1.0, integral: 0, request: null}
+
+  # available: the % the heater can deliver now, as its driver reports it
+  # (100 normally, lower while a guard holds it back). While the request
+  # already reaches it, the integral does not grow; it may still shrink. Left
+  # out, it is unknown and nothing changes.
+  - name: at full power the integral does not grow
+    steps:
+      - {error: 6.0, dt: 1, active: true, available: 100, integral: 0, request: 100}
+
+  - name: under a guard the integral stops at what the heater can give
+    integral: 20
+    steps:
+      - {error: 2.0, dt: 1, active: true, available: 50, integral: 20, request: 60}
+
+  - name: below what the heater can give the integral grows as usual
+    integral: 20
+    steps:
+      - {error: 1.0, dt: 1, active: true, available: 50, integral: 21, request: 41}
+
+  - name: above target the integral still shrinks under a guard
+    integral: 60
+    steps:
+      - {error: -1.0, dt: 1, active: true, available: 30, integral: 59, request: 39}
+
+  - name: a predicted integral_error at full power does not grow either
+    integral: 50
+    steps:
+      - {error: 3.0, dt: 1, active: true, integral_error: 0.5, available: 100, integral: 50, request: 100}

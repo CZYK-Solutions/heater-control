@@ -82,3 +82,7 @@ may not know why power is asked.
   plugs in through `heater_power_adjust` (with `power_builtin: "false"`) and sets the request,
   the delivery (alternating or nearest) and a limit per tick; it never extends
   `run_heat_control` next to it or runs an interval of its own.
+- 2026-12-08: a guard that holds a heater below its maximum (a thermal guard on the burner)
+  lives in the driver, so every controller above it is protected. The driver reports what it
+  can deliver now (`heater_power_available`, %), and the PI stops its integral from growing
+  while its request reaches that.

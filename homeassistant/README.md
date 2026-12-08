@@ -56,6 +56,11 @@ instead of the error (for example 0 while far from the target). Left out, it is 
 the step behaves as the [PI page](../docs/algorithms/pi.md) describes:
 `heater_pi_step(integral, error, dt, active, kp, ki, minimum, integral_error)`.
 
+Pass `available` too when you know what the heaters can deliver now, in % (for example a shore
+power limit): while the request reaches it, the integral does not grow, so the room does not
+overshoot once the limit lifts. Left out, it is unknown:
+`heater_pi_step(integral, error, dt, active, kp, ki, minimum, integral_error, available)`.
+
 ## Blueprints
 
 | Blueprint | Kind | What |

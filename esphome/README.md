@@ -246,6 +246,11 @@ script:
           if (fabsf(id(heater_power_error)) > 1.0f) id(heater_power_integral_error) = 0.0f;
 ```
 
+The integral does not grow while the request already reaches what the heater can deliver
+now: the driver reports that in the sensor `heater_power_available` (%, 100 normally, lower
+while its thermal guard holds the burner back). A driver that cannot tell leaves it unknown,
+and then only the 0-100 % bounds apply.
+
 You can also set `heater_power_integral` itself there, for example to start it at the power
 the room needed last time. An idea that works out can then move into the shared step, with
 its own spec and test cases (see [the PI page](../docs/algorithms/pi.md)).

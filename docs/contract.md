@@ -107,7 +107,8 @@ Rules for every driver:
 | Report | Unit | Used for |
 | --- | --- | --- |
 | maximum power | W | turning a percentage into watts: the heat loss model, a power limit |
-| delivered power now | % or W | the heat loss model, and to stop the controller from winding up when the heater is already at its highest level |
+| delivered power now | % or W | the heat loss model |
+| power available now | % | what the heater can deliver now: 100 normally, lower while a guard of the driver holds it back (an overheating burner). A controller stops its integral from winding up once its request reaches it |
 | running | on or off | knowing a request was followed; a heater that warms up or cools down first |
 | fault | text or code | the safety list and a notification |
 
@@ -121,6 +122,7 @@ should not see them.
 | --- | --- | --- |
 | maximum power | sensor `heater_max_power` | W |
 | delivered power now | sensor `heater_power` | W |
+| power available now | sensor `heater_power_available` | % |
 | level now | sensor `heater_level` | the index in the levels, 0 is off |
 | running | binary_sensor `heater_running` | on while it heats, also while it warms up |
 | fault | text_sensor `heater_fault` | empty when there is none |
@@ -183,7 +185,7 @@ A driver says which of these it has; the generic layer works without them.
 | Capability | What it adds |
 | --- | --- |
 | own temperature control | the heater takes a target in °C and regulates itself, so the setpoint controller can drive it. In ESPHome: `heater_set_temperature(temperature)` |
-| burner or element temperature | a thermal guard that lowers the power before the heater trips |
+| burner or element temperature | a thermal guard that lowers the power before the heater trips. The guard lives in the driver, so every controller above it is protected; the driver caps `heater_set_power` and reports the cap as power available now |
 | fuel counter | consumption, a tank estimate, cost |
 | power measurement | the real power per heater, learned instead of typed in |
 

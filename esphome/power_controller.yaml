@@ -176,9 +176,12 @@ script:
             - lambda: |-
                 // One PI step, shared with the tests: heater_pi.h, docs/algorithms/pi.md.
                 const float error = id(heater_power_error);
+                // What the heater can deliver now, from its driver (NAN: unknown).
+                // While the request reaches it, the integral does not grow.
                 const auto step = heater_control::pi_step(
                     id(heater_power_integral), error, id(heater_power_minutes), true,
-                    ${power_kp}, ${power_ki}, ${power_min}, id(heater_power_integral_error));
+                    ${power_kp}, ${power_ki}, ${power_min}, id(heater_power_integral_error),
+                    id(heater_power_available).state);
                 id(heater_power_integral) = step.integral;
                 id(heater_power_request) = step.request;
                 ESP_LOGD("Power", "Error %.2f °C (integral %.2f): I %.1f, request %.1f%%", error,

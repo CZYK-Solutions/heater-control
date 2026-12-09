@@ -8,7 +8,7 @@ A part of the ESPHome power controller
 
 ```mermaid
 flowchart TD
-  stop["Thermostat stops above<br/>target + overrun,<br/>after 5 min on the limit"] --> mark["overshot"]
+  stop["Thermostat stops above<br/>target + overrun,<br/>on the target the run<br/>started with"] --> mark["overshot"]
   mark --> start["Next start"]
   start --> soft["Soft for N minutes:<br/>request ≤ limit"]
   soft --> rel{"8 min heating and<br/>still ≥ 1 °C below?"}
@@ -17,11 +17,12 @@ flowchart TD
   top["Heating and room above<br/>stop point − 0.5 °C"] --> cap["request ≤ limit"]
 ```
 
-- **After an overshoot on the lowest power.** The thermostat stopped because the room went
-  above target + overrun while the request had already been at `power_softstart_limit` or
-  lower for `power_softstart_lowest_minutes` (5). Only then was the lowest power too much. A
-  stop because you lowered the target, or because the heater came in hot from a higher level,
-  does not count: the next start is a normal one. The next start then asks at most `power_softstart_limit` (10 % by default, the
+- **After an overshoot.** The thermostat stopped because the room went above target +
+  overrun, on the target the run started with. A stop because you lowered the target during
+  the run does not count: the next start is a normal one. A run that overshoots on its own
+  target does count, also when it came in hot: a diesel heater ignites on its highest level
+  whatever is asked, so a fast room can overshoot before the request ever reaches the lowest
+  power. The next start then asks at most `power_softstart_limit` (10 % by default, the
   lowest level of most heaters) for `Heater Softstart` minutes. The room just showed it needs
   little; starting at full power would overshoot again.
 - **It lets go when the lowest power is not enough.** After 8 minutes of heating (past
@@ -60,8 +61,8 @@ xychart-beta
 
 - **0-30 min:** the PI warms the room. Above 15 °C (stop point − 0.5) the request drops to
   10 %, so the heater nears the stop point on its lowest level.
-- **40 min:** the room passes 15.5 °C after more than 5 minutes on 10 %, the thermostat
-  stops: an overshoot on the lowest power.
+- **40 min:** the room passes 15.5 °C on the target the run started with, the thermostat
+  stops: an overshoot.
 - **70 min:** at 13.5 °C the heater starts again, soft: at most 10 % for 30 minutes. The room
   just showed it needs little.
 - **100 min on:** the soft-start is over and the PI asks what the room needs. Had the room

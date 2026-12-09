@@ -32,7 +32,8 @@ flowchart TD
   is the error `e`. A setup can pass something else to try its own integral without changing
   the controller; see [Trying your own integral](#trying-your-own-integral).
 - **Optional input:** what the heater can deliver now, `available` in %, as its driver reports
-  it: 100 normally, lower while a guard of the driver holds it back. Left out, it is unknown.
+  it: 100 normally, lower while a guard of the driver holds it back, 0 while the heater runs
+  its own start (ignition) and follows no request. Left out, it is unknown.
 - **Optional input:** the room's `slope` in °C per minute and a `horizon` in minutes. With
   both, and a horizon above 0, `ei` is the predicted error `e − slope · horizon`; see
   [Looking ahead](#looking-ahead). Left out, or horizon 0, `ei` is `e`.

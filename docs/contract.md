@@ -108,7 +108,7 @@ Rules for every driver:
 | --- | --- | --- |
 | maximum power | W | turning a percentage into watts: the heat loss model, a power limit |
 | delivered power now | % or W | the heat loss model |
-| power available now | % | what the heater can deliver now: 100 normally, lower while a guard of the driver holds it back (an overheating burner). A controller stops its integral from winding up once its request reaches it |
+| power available now | % | what the heater can deliver now: 100 normally, lower while a guard of the driver holds it back (an overheating burner), 0 while the heater runs its own start and follows no request (a diesel heater igniting on its highest level). A controller stops its integral from winding up once its request reaches it |
 | running | on or off | knowing a request was followed; a heater that warms up or cools down first |
 | fault | text or code | the safety list and a notification |
 

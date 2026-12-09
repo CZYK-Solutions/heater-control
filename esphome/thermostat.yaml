@@ -38,17 +38,17 @@ climate:
 
     heat_action:
       - lambda: |-
-          ESP_LOGI("Climate", "Thermostat is heating to target temperature %.1f°C", id(heater_thermostat).target_temperature);
+          ESP_LOGI("thermostat", "Heating to %.1f °C", id(heater_thermostat).target_temperature);
       - script.execute:
           id: run_heat_control
     target_temperature_change_action:
       - lambda: |-
-          ESP_LOGI("Climate", "Target temperature changed to %.1f°C", id(heater_thermostat).target_temperature);
+          ESP_LOGI("thermostat", "Target %.1f °C", id(heater_thermostat).target_temperature);
       - script.execute:
           id: run_heat_control
     idle_action:
       - lambda: |-
-          ESP_LOGI("Climate", "Thermostat is idle.");
+          ESP_LOGI("thermostat", "Idle");
       - if:
           condition:
             lambda: return id(heater_thermostat_turns_off);
@@ -56,7 +56,7 @@ climate:
             - script.execute: heater_turn_off
     off_mode:
       - lambda: |-
-          ESP_LOGI("Climate", "Thermostat is turned OFF.");
+          ESP_LOGI("thermostat", "Off");
       - if:
           condition:
             lambda: return id(heater_thermostat_turns_off);
@@ -82,17 +82,23 @@ sensor:
     accuracy_decimals: 1
     internal: true
     lambda: |-
+      // Logs only a switch between the room sensor and the heater's own one.
+      static int source = -1;  // 0 room sensor, 1 heater's own, 2 none
       float main_temp = id(${sensor}).state;
-      if (!isnan(main_temp)) {
-        return main_temp;
-      }
-
       float fallback_temp = id(heater_fallback_temperature).state;
-      if (!isnan(fallback_temp)) {
-        ESP_LOGD("Climate", "Main temperature sensor '%s' is unavailable, using the heater's own sensor with value %.1f°C", "${sensor}", fallback_temp);
-        return fallback_temp;
+      const int now_source = !isnan(main_temp) ? 0 : !isnan(fallback_temp) ? 1 : 2;
+      if (now_source != source) {
+        if (now_source == 0) {
+          ESP_LOGI("thermostat", "Room sensor '%s': %.1f °C", "${sensor}", main_temp);
+        } else if (now_source == 1) {
+          ESP_LOGW("thermostat", "Room sensor '%s' unavailable, using the heater's own: %.1f °C", "${sensor}", fallback_temp);
+        } else {
+          ESP_LOGW("thermostat", "No room temperature");
+        }
+        source = now_source;
       }
-
+      if (now_source == 0) return main_temp;
+      if (now_source == 1) return fallback_temp;
       return NAN;
     update_interval: 10s
 

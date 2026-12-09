@@ -203,6 +203,9 @@ script:
               id(heater_thermostat).action == climate::CLIMATE_ACTION_IDLE &&
               current > target + ${heat_overrun} &&
               id(heater_power_run_target) == target) {
+            if (!id(heater_power_overshot)) {
+              ESP_LOGI("power", "Overshoot: stopped at %.1f °C, target %.1f °C", current, target);
+            }
             id(heater_power_overshot) = true;
           }
 
@@ -230,6 +233,9 @@ script:
             id(heater_power_started_ms) = now;
             // After an overshoot, this start begins soft.
             if (id(heater_power_overshot)) id(heater_power_softstart_ms) = now;
+            ESP_LOGI("power", "Start at %.1f °C, target %.1f °C%s", current, target,
+                     id(heater_power_softstart_ms) != 0 && id(heater_power_softstart_minutes).state > 0
+                         ? ", soft-start" : "");
             id(heater_power_overshot) = false;
             id(heater_power_run_target) = target;
           }
@@ -280,7 +286,7 @@ script:
                       id(heater_power_softstart_ms) = 0;
                     } else if (burning >= 8.0f && error >= 1.0f) {
                       // The lowest power does not hold the room: stop being soft.
-                      ESP_LOGI("Power", "Soft-start: %.1f °C below target after %.0f min, ends", error, burning);
+                      ESP_LOGI("power", "Soft-start: %.1f °C below target after %.0f min, ends", error, burning);
                       id(heater_power_softstart_ms) = 0;
                     } else {
                       soft = true;
@@ -301,7 +307,7 @@ script:
                 id(heater_power_integral_error) = step.integral_error;
                 id(heater_power_request) = soft ? std::min(step.request, (float) ${power_softstart_limit})
                                                 : step.request;
-                ESP_LOGD("Power", "Error %.2f °C (integral %.2f, slope %.2f/min): I %.1f, request %.1f%%%s",
+                ESP_LOGD("power", "Error %.2f °C (integral %.2f, slope %.2f/min): I %.1f, request %.1f%%%s",
                          error, step.integral_error, id(heater_power_slope), step.integral,
                          id(heater_power_request), soft ? " (soft)" : "");
 
@@ -315,7 +321,7 @@ script:
           // NAN: leave the heater alone.
           if (isnan(request)) {
             if (alternating) {
-              ESP_LOGI("Power", "No request: stop alternating");
+              ESP_LOGD("power", "No request: stop alternating");
               id(heater_alternating_stop).execute();
             }
             id(heater_power_level) = -1;
@@ -330,7 +336,7 @@ script:
           if (id(heater_power_delivery) == 1) {
             // Nearest: the driver rounds to its nearest level.
             if (alternating) {
-              ESP_LOGI("Power", "Nearest: stop alternating");
+              ESP_LOGD("power", "Nearest: stop alternating");
               id(heater_alternating_stop).execute();
             }
             level = std::min(request, limit);

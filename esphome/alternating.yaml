@@ -123,7 +123,7 @@ script:
 
           auto apply = [&](float level) {
             if (level == id(heater_alternating_level)) return;
-            ESP_LOGI("Alternating", "Request %.1f%%: level %.0f%%", request, level);
+            ESP_LOGD("alternating", "Request %.1f%%: level %.0f%%", request, level);
             id(heater_alternating_level) = level;
             id(heater_set_power).execute((int) roundf(level));
           };
@@ -174,7 +174,7 @@ script:
             id(heater_alternating_low) = low;
             id(heater_alternating_high) = high;
             started_s = id(heater_alternating_started_s);
-            ESP_LOGI("Alternating", "Period: request %.1f%% -> %us on %.0f%%, %us on %.0f%%",
+            ESP_LOGI("alternating", "Period: request %.1f%% -> %us on %.0f%%, %us on %.0f%%",
                      request, (unsigned) high_s, high, (unsigned) (period_s - high_s), low);
           }
 

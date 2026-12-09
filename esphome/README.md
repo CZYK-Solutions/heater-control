@@ -166,10 +166,13 @@ alternating. Include it together with `alternating.yaml`. It switches the setpoi
 off and runs every 5 s.
 
 Why: a heater that regulates itself can do it crudely. The one we measured reads its own
-sensor in whole degrees, switches off at the target instead of turning down, ignites again
-2 °C lower, and sets its level only from how far it is below target right now (a P term
-without an I term), so a small shortfall stays. The whole story, with a night of
-measurements against this controller:
+sensor in whole degrees, sets its level only from how far it is below target right now (a P
+term without an I term), switches off at the target instead of turning down, and ignites
+again 2 °C lower. When its lowest level is more than the room needs, it ignites again and
+again; when it is not enough, it warms up slowly and stays below the target. This controller
+reaches the target quickly and holds it. When even the lowest level is too much it still has
+to stop now and then, but it stays on that level longer, so it ignites less often. The whole
+story, with a night of measurements against this controller:
 [What a Vevor 8 kW diesel heater taught me about writing a heating algorithm](https://solutions.czyk.nl/articles/vevor-8kw-diesel-heater-algorithm/).
 
 What it adds over letting the heater regulate itself:

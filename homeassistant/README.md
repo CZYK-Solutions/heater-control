@@ -150,6 +150,6 @@ template sensor that is always 100.
 
 The driver does not replace the safety list: a temperature that stops reporting, too hot, a
 fault. Keep those in the package that owns the heating, see the
-[Heating pattern](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/patterns/heating.md#safety).
+[Heating pattern](https://mcp.czyk.nl/solutions/ha-playbook/ha-heating/).
 Set a power limit in the plug itself as well, where it has one, so the limit holds without
 Home Assistant.

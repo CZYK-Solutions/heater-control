@@ -196,7 +196,7 @@ its driver has only that capability, and the setpoint controller is all it needs
 
 On Manual the generic layer sends nothing. The panel on the heater works, and what someone
 chose there stays. The safety list still applies; see the
-[manual first](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/manual-first.md)
+[manual first](https://mcp.czyk.nl/solutions/ha-playbook/ha-manual-first/)
 convention.
 
 In ESPHome that includes the thermostat: while on Manual, set the global
@@ -210,7 +210,7 @@ and writes its reports into sensors. A helper keeps the last request across a re
 on a dashboard, and lets the driver set the heater right again every minute.
 
 `{heater}` is the concept the heater belongs to, as in the
-[naming](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/naming.md)
+[naming](https://mcp.czyk.nl/solutions/ha-playbook/ha-naming/)
 convention: `living_room_heater`, `habitat_climate_heater`.
 
 Requests, written by the controller:

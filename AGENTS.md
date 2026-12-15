@@ -14,10 +14,10 @@ may not know why power is asked.
 
 - Language: English, plain words, short sentences.
 - The Home Assistant side follows the
-  [Home Assistant Playbook](https://github.com/CZYK-Solutions/home-assistant-playbook):
-  [naming](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/naming.md),
-  [manual first](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/conventions/manual-first.md)
-  and the [Heating pattern](https://github.com/CZYK-Solutions/home-assistant-playbook/blob/main/patterns/heating.md).
+  [Home Assistant Playbook](https://mcp.czyk.nl/solutions/ha-playbook/):
+  [naming](https://mcp.czyk.nl/solutions/ha-playbook/ha-naming/),
+  [manual first](https://mcp.czyk.nl/solutions/ha-playbook/ha-manual-first/)
+  and the [Heating pattern](https://mcp.czyk.nl/solutions/ha-playbook/ha-heating/).
 - ESPHome: `id:` first, `name:` second, then `platform:` and the rest. Power in `W`, energy
   in `kWh`.
 - Generic parts carry no brand or fuel in their names: `heater_*`, never `vevor_*` or

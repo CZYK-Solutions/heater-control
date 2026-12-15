@@ -121,6 +121,8 @@ point the driver to it.
   back online. A plug switched by hand between changes stays as it is
   ([manual first](https://mcp.czyk.nl/solutions/ha-playbook/ha-manual-first/)), except over
   the power limit: a plug that should be off then goes off.
+- **On Manual it sends nothing**, with the optional input *Manual*: a binary sensor that is on
+  while the heater is on Manual. When it goes off, the driver sets the switches right again.
 
 [![Import the driver blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FCZYK-Solutions%2Fheater-control%2Fblob%2Fmain%2Fhomeassistant%2Fblueprints%2Fautomation%2Fheater_switch_levels.yaml)
 

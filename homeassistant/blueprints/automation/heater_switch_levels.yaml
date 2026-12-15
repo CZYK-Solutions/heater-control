@@ -96,6 +96,16 @@ blueprint:
           max: 60
           unit_of_measurement: min
           mode: box
+    manual:
+      name: Manual (optional)
+      description: >-
+        A binary sensor that is on while the heater is on Manual, such as the bridge of a control
+        mode (manual first). While it is on the driver sends nothing; when it goes off the driver
+        sets the switches right again. Empty: always automatic.
+      default: ""
+      selector:
+        entity:
+          domain: binary_sensor
     min_level_seconds:
       name: Minimum time per level
       description: >-
@@ -113,6 +123,9 @@ blueprint:
 mode: queued
 max: 3
 max_exceeded: silent
+
+trigger_variables:
+  manual_trigger_id: !input manual
 
 triggers:
   - trigger: state
@@ -134,6 +147,9 @@ triggers:
     id: tick
   - trigger: homeassistant
     event: start
+  - trigger: template
+    value_template: "{{ manual_trigger_id != '' and is_state(manual_trigger_id, 'off') }}"
+    id: manual_off
 
 variables:
   switch_ids: !input switches
@@ -143,6 +159,7 @@ variables:
   request_percentage_id: !input request_percentage
   limit_id: !input limit_percentage
   level_id: !input level
+  manual_id: !input manual
   min_seconds: !input min_level_seconds
   delivery: !input delivery
   period: !input period_minutes
@@ -230,7 +247,9 @@ variables:
   # that came back online. Otherwise a switch someone set by hand stays as it is, with one
   # exception for safety: while the limit is binding, a switch that should be off goes off.
   resync: >
-    {{ trigger is not defined or trigger.platform in ['homeassistant', 'event']
+    {{ trigger is not defined or trigger.platform is none
+       or trigger.platform in ['homeassistant', 'event']
+       or trigger.id == 'manual_off'
        or (trigger.platform == 'state' and trigger.entity_id == plan_id)
        or (trigger.platform == 'state' and trigger.entity_id in switch_ids
            and trigger.from_state is not none
@@ -247,6 +266,10 @@ variables:
       {% endif %}
     {% endfor %}
     {{ ns.l | sort(attribute='on', reverse=make_first) }}
+
+conditions:
+  - condition: template
+    value_template: "{{ manual_id == '' or not is_state(manual_id, 'on') }}"
 
 actions:
   - if:

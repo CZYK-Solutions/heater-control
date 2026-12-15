@@ -207,7 +207,8 @@ In ESPHome that includes the thermostat: while on Manual, set the global
 Home Assistant works with states, not calls. So the contract in Home Assistant is a set of
 entities with a role: the controller writes the requests into helpers, the driver reads them
 and writes its reports into sensors. A helper keeps the last request across a restart, shows
-on a dashboard, and lets the driver set the heater right again every minute.
+on a dashboard, and lets the driver set the heater right again every minute. That holds on
+Automatic only: on Manual the driver sends nothing (see Manual above).
 
 `{heater}` is the concept the heater belongs to, as in the
 [naming](https://mcp.czyk.nl/solutions/ha-playbook/ha-naming/)

@@ -118,7 +118,10 @@ point the driver to it.
 - **A minimum time per level**, optional. Switching off and lowering for the limit go straight
   away.
 - **Every minute** it sets the switches right again, so a plug switched by hand or one that
-  came back online follows the request.
+  came back online follows the request. To let a choice made by hand stand, put the heater on
+  Manual: the optional input *Manual* (a binary sensor, such as the bridge of a control mode)
+  makes the driver send nothing while it is on. An installation can switch to Manual by itself
+  when a plug is switched by hand, so the intervention wins and Automatic stays strict.
 
 [![Import the driver blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FCZYK-Solutions%2Fheater-control%2Fblob%2Fmain%2Fhomeassistant%2Fblueprints%2Fautomation%2Fheater_switch_levels.yaml)
 

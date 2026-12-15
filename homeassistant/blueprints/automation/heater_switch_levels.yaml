@@ -4,8 +4,10 @@ blueprint:
     A driver for the heater contract: heaters on switches (smart plugs, relays) as one heater
     with levels. It reads the power request in % from the controller, picks the nearest level,
     stays under the power limit and sets the switches. A new switch goes on before the old one
-    goes off when every level fits under the limit. It sets the switches right again every
-    minute.
+    goes off when every level fits under the limit. It only switches when the level changes,
+    after a restart or when a switch comes back online, so a plug switched by hand stays as it
+    is (manual first). The power limit is the exception: over the limit a switch that should be
+    off goes off.
 
 
     The levels come from a sensor. The easiest way is the blueprint "Heater levels - switches
@@ -224,11 +226,23 @@ variables:
     {% endif %}
   # A new switch first, then the old one off, but only when every level fits under the limit.
   make_first: "{{ limit_level | int(0) >= top | int(0) }}"
+  # Commands only on a change (manual first): a new level, a restart, a new plan, or a switch
+  # that came back online. Otherwise a switch someone set by hand stays as it is, with one
+  # exception for safety: while the limit is binding, a switch that should be off goes off.
+  resync: >
+    {{ trigger is not defined or trigger.platform in ['homeassistant', 'event']
+       or (trigger.platform == 'state' and trigger.entity_id == plan_id)
+       or (trigger.platform == 'state' and trigger.entity_id in switch_ids
+           and trigger.from_state is not none
+           and trigger.from_state.state in ['unavailable', 'unknown']) }}
+  level_changes: "{{ level | int(0) != current | int(0) }}"
+  limit_binding: "{{ limit_level | int(0) < top | int(0) }}"
   switch_steps: >
     {% set ns = namespace(l=[]) %}
     {% for e in switch_ids %}
       {% set w = (stages[level | int(0)][loop.index] | default(false)) == true %}
-      {% if states(e) in ['on', 'off'] and w != is_state(e, 'on') %}
+      {% set send = resync or level_changes or (limit_binding and not w) %}
+      {% if send and states(e) in ['on', 'off'] and w != is_state(e, 'on') %}
         {% set ns.l = ns.l + [{'entity': e, 'on': w}] %}
       {% endif %}
     {% endfor %}
